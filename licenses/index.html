@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Narración local · Créditos, licencias y código fuente</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#f7f8fb;color:#1d2c40;font:16px/1.58 system-ui,sans-serif}
+    main{max-width:800px;margin:0 auto;padding:clamp(24px,5vw,56px) 22px}
+    header{border-top:5px solid #ec6c36;padding:23px 0 6px}
+    .label{font-size:.8rem;letter-spacing:.09em;text-transform:uppercase;font-weight:750;color:#934316}
+    h1,h2,h3{line-height:1.2;text-wrap:balance}
+    h1{font-size:clamp(1.85rem,5vw,2.6rem);letter-spacing:-.04em;margin:10px 0 18px}
+    h2{font-size:1.34rem;letter-spacing:-.02em;margin:0 0 14px}
+    h3{font-size:1rem;margin:1.5em 0 .4em}
+    section{border-top:1px solid #ccd5e0;padding:24px 0 14px}
+    a{color:#125aa2;text-underline-offset:3px;overflow-wrap:anywhere}
+    a:focus-visible{outline:3px solid #ed8d45;outline-offset:4px}
+    p,ul{margin:0 0 15px}
+    ul{padding-left:1.35em}
+    li{margin:7px 0}
+    details{padding:12px 16px;border:1px solid #d7dfe8;border-radius:9px;background:white;margin:12px 0}
+    details[open] summary{margin-bottom:14px}
+    summary{font-weight:650;cursor:pointer}
+    code{font-size:.88em;overflow-wrap:anywhere}
+    small{color:#52647a}
+    @media print {body{background:white}main{padding:0}a{color:inherit}}
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="label">Narración local</div>
+    <h1>Créditos, licencias y código fuente</h1>
+    <p>El navegador genera la voz en tu dispositivo. El texto del relato se procesa localmente. Los enlaces a los proyectos originales son opcionales.</p>
+  </header>
+  <section>
+    <h2>Claude · Español de México</h2>
+    <p>La voz <code>es_MX-claude-high</code> proviene del proyecto <a href="https://huggingface.co/spaces/HirCoir/Piper-TTS-Spanish/blob/main/README.md">Piper-TTS-Spanish de HirCoir</a>. La colección <a href="https://huggingface.co/rhasspy/piper-voices/tree/main/es/es_MX/claude/high">Piper Voices de Rhasspy</a> publica el modelo y su configuración. Se incluyen sin cambios.</p>
+    <p>HirCoir declara Apache 2.0 para su proyecto. La ficha de Claude señala esta misma licencia para los datos de entrenamiento. La colección de Rhasspy indica MIT en su ficha general.</p>
+    <ul>
+      <li><a href="Claude-MODEL_CARD.txt">Ficha original de la voz</a></li>
+      <li><a href="Apache-2.0.txt">Licencia Apache 2.0</a></li>
+    </ul>
+    <details>
+      <summary>Identificación del modelo</summary>
+      <p>El archivo ONNX de <a href="https://huggingface.co/spaces/HirCoir/Piper-TTS-Spanish/blob/main/es_MX-claude-14947-epoch-high.onnx">HirCoir</a> y el de <a href="https://huggingface.co/rhasspy/piper-voices/blob/main/es/es_MX/claude/high/es_MX-claude-high.onnx">Rhasspy</a> coinciden con el de esta distribución.</p>
+      <small>SHA-256 del modelo ONNX</small><br>
+      <code>3ef40a71ea63852cd8ab7e6fa7d2ecdcfa67a0b47c9c48e3f10e02ee02083ea0</code>
+    </details>
+  </section>
+  <section>
+    <h2>Conversión del texto a fonemas</h2>
+    <p>El módulo <code>@diffusionstudio/piper-wasm</code> 1.0.0 integra Piper Phonemize y eSpeak NG. La versión web del módulo se distribuye sin modificaciones. eSpeak NG se ofrece bajo la GNU GPL versión 3 o posterior, sin garantía.</p>
+    <ul>
+      <li>eSpeak NG · Jonathan Duddington, Reece H. Dunn y colaboradores. <a href="eSpeak-NG-GPL-3.0.txt">GNU GPL 3.0</a></li>
+      <li>Piper Phonemize · Michael Hansen y adaptación de wide-video. <a href="phonemize-MIT.txt">Licencia MIT</a></li>
+      <li>Piper Wasm · Konstantin Paulus, Diffusion Studio. <a href="piper-web-MIT.txt">Licencia MIT del paquete</a></li>
+    </ul>
+    <h3>Descargas del código fuente</h3>
+    <ul>
+      <li><a href="espeak-ng.zip" download>eSpeak NG y fuentes de los datos de pronunciación</a> <small>ZIP · 18 MB</small></li>
+      <li><a href="espeak-ng-data.diff" download>Cambios de compilación para preparar los datos lingüísticos</a> <small>DIFF · 33 kB</small></li>
+      <li><a href="piper-phonemize.zip" download>Piper Phonemize para WebAssembly</a> <small>ZIP · 430 kB</small></li>
+      <li><a href="piper-web-build.txt">Instrucciones originales de compilación</a></li>
+      <li><a href="fuentes.txt">Versiones, procedencia y preparación de los archivos</a></li>
+    </ul>
+  </section>
+  <section>
+    <h2>ONNX Runtime Web</h2>
+    <p>La aplicación ejecuta el modelo con <a href="https://github.com/microsoft/onnxruntime/tree/v1.22.0/js/web">ONNX Runtime Web 1.22.0</a> de Microsoft Corporation.</p>
+    <ul>
+      <li><a href="onnxruntime-LICENSE.txt">Licencia MIT de ONNX Runtime</a></li>
+      <li><a href="onnxruntime-ThirdPartyNotices.txt">Avisos de terceros de ONNX Runtime</a></li>
+    </ul>
+  </section>
+  <section>
+    <h2>Otras bibliotecas</h2>
+    <p>Los avisos de las bibliotecas de soporte se conservan en su idioma original.</p>
+    <ul>
+      <li><a href="JSON-MIT.txt">JSON for Modern C++ 3.11.2</a> · Niels Lohmann</li>
+      <li><a href="uni-algo.txt">uni-algo</a></li>
+      <li><a href="emscripten.txt">Emscripten 3.1.47</a>, <a href="musl.txt">musl libc</a> y <a href="libcxx.txt">libc++</a></li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

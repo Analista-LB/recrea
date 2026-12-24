@@ -1,0 +1,46 @@
+FUENTES DEL FONEMIZADOR WEB
+
+El paquete @diffusionstudio/piper-wasm 1.0.0 incluye el programa WebAssembly,
+su cargador JavaScript y datos de pronunciación. El archivo piper-web-build.txt
+contiene las instrucciones de compilación del autor, con Emscripten 3.1.47.
+La integración se ejecuta en el navegador. Fuentes originales del paquete
+https://github.com/diffusionstudio/piper-wasm/tree/69522c832bd52d7c16389e9a8aee568065027689
+
+Para consultar o preparar los archivos de compilación
+
+1. Descomprimí piper-phonemize.zip. Contiene los fuentes C++ y las reglas
+   CMake de la variante WebAssembly de wide-video. Este archivo omite el
+   modelo opcional de árabe, ajeno a la compilación web.
+   https://github.com/wide-video/piper-phonemize/tree/cfff8e52ebaea37c7e953ae2d06b174acb827ac4
+
+2. Conservá espeak-ng.zip sin cambios como fuente de la biblioteca que
+   enlaza CMake. El archivo corresponde a la revisión que especifica
+   CMakeLists.txt. Podés reemplazar la URL de descarga en ese archivo
+   por la ruta absoluta al ZIP local.
+   https://github.com/rhasspy/espeak-ng/tree/0f65aa301e0d6bae5e172cc74197d32a6182200f
+
+3. La receta del paquete genera los datos de pronunciación en un directorio
+   separado. Descomprimí otra copia de espeak-ng.zip en Linux conservando
+   enlaces simbólicos. Desde la raíz de esa copia, aplicá el parche con
+   git apply /ruta/a/espeak-ng-data.diff
+   El parche actualiza las reglas de compilación y cabeceras a la revisión
+   de la rama principal de Rhasspy disponible en junio de 2024.
+   https://github.com/rhasspy/espeak-ng/tree/8593723f10cfd9befd50de447f14bf0a9d2a14a4
+
+4. En lugar de clonar ambos proyectos al seguir piper-web-build.txt, usá
+   el directorio del paso 1 como /wasm/modules/piper-phonemize y la copia
+   del paso 3 como /wasm/modules/espeak-ng. El entorno de compilación y
+   el compilador se instalan por separado. Las instrucciones originales
+   incluyen los ajustes a los archivos de compilación y a speechPlayer.
+   https://github.com/emscripten-core/emscripten/tree/3.1.47
+
+La receta publicada en junio de 2024 tomaba las ramas predeterminadas
+para el fonemizador y la preparación de datos. Las revisiones de esos dos
+pasos se identificaron a partir del historial de los repositorios de origen.
+
+ONNX RUNTIME WEB
+
+ONNX Runtime Web 1.22.0 se distribuye bajo la licencia MIT de Microsoft.
+El código completo del proyecto está disponible en la versión de origen.
+https://github.com/microsoft/onnxruntime/tree/v1.22.0
+https://github.com/microsoft/onnxruntime/archive/refs/tags/v1.22.0.zip

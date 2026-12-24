@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Recrea · Videos de seguridad laboral</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23f65a23'/%3E%3Cpath d='M12 8l13 8-13 8z' fill='white'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#182840">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Creá una simulación ilustrada de un incidente laboral con narración en español y medidas de prevención editables desde tu navegador.">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="manifest" href="./app.webmanifest">
+<link rel="stylesheet" href="./ui.css">
+<script defer src="./icons.js"></script>
+<script defer src="./analyze.js"></script>
+<script defer src="./prevention.js"></script>
+<script defer src="./actors.js"></script>
+<script defer src="./backdrops.js"></script>
+<script defer src="./film.js"></script>
+<script defer src="./voice.js"></script>
+<script defer src="./export.js"></script>
+<script defer src="./controller.js"></script>
+</head>
+<body spellcheck="false" translate="no">
+<header>
+ <div class="wrap top">
+  <div class="brand"><svg aria-hidden="true" viewBox="0 0 42 42" width="39" height="39"><rect x="1" y="1" width="40" height="40" rx="12" fill="#fb6027"/><path d="M11 12.5c0-1.3 1.4-2.1 2.5-1.4l13.7 8.5c1 .6 1 2.2 0 2.8l-13.7 8.5c-1.1.7-2.5-.1-2.5-1.4z" fill="white"/><path d="m23 10 9 5.5m0 11L23 32" stroke="white" stroke-width="2.7" stroke-linecap="round" fill="none"/></svg>Recrea</div>
+  <span class="tagline">Seguridad laboral</span>
+  <nav>
+   <button id="newBtn" class="plain" title="Nuevo proyecto"><i data-i="plus"></i><span>Nuevo</span></button>
+   <button id="openBtn" class="plain" title="Abrir proyecto guardado"><i data-i="folder"></i><span>Abrir</span></button>
+   <button id="saveBtn" class="plain" title="Guardar proyecto editable"><i data-i="save"></i><span>Guardar proyecto</span></button>
+   <button id="helpBtn" class="plain square" aria-label="Cómo usar Recrea" title="Ayuda"><i data-i="help"></i></button>
+  </nav>
+ </div>
+</header>
+<main class="wrap">
+ <div class="headline">
+  <div class="titleblock">
+   <button class="rename" id="rename" title="Cambiar título del proyecto"><h1 id="heading">Tropiezo en el depósito</h1><i data-i="pencil"></i></button>
+   <span class="tag" id="example">Ejemplo</span>
+  </div>
+  <button id="export" class="dark"><i data-i="download"></i><span>Exportar video</span></button>
+ </div>
+ <div class="grid">
+  <section class="panel" aria-label="Editor de video">
+   <div class="tabs" role="tablist" aria-label="Datos del proyecto">
+    <button type="button" role="tab" id="tab-incident" data-tab="incident" aria-selected="true" aria-controls="incident"><i data-i="file"></i>Incidente</button>
+    <button type="button" role="tab" id="tab-actions" data-tab="actions" aria-selected="false" aria-controls="actions"><i data-i="shield"></i>Acciones<span id="ideaCount" hidden></span></button>
+    <button type="button" role="tab" id="tab-script" data-tab="script" aria-selected="false" aria-controls="script"><i data-i="clapper"></i>Guion</button>
+   </div>
+   <div id="incident" class="fields" role="tabpanel" aria-labelledby="tab-incident">
+    <div>
+     <div class="labelrow"><label for="description">Descripción del incidente</label><button type="button" class="link small" id="resetExample" hidden>Ver ejemplo</button></div>
+     <div class="descbox">
+      <textarea autocomplete="off" id="description" maxlength="4000" placeholder="Contá qué tarea se realizaba, qué ocurrió y cuáles fueron las consecuencias. Evitá nombres y datos personales."></textarea>
+      <div class="descfoot"><span id="counter">0 / 4000</span></div>
+     </div>
+    </div>
+    <div class="cols">
+     <div><label for="area">Área</label><div class="inputicon"><i data-i="building"></i><input autocomplete="off" id="area" type="text" placeholder="Ej. Depósito" maxlength="40"></div></div>
+     <div><label for="classification">Clasificación</label><div class="inputicon"><i data-i="tag"></i><input autocomplete="off" id="classification" type="text" placeholder="Ej. MTI" maxlength="20"></div></div>
+    </div>
+    <div class="cols">
+     <div><label for="date">Fecha</label><div class="inputicon"><i data-i="calendar"></i><input autocomplete="off" id="date" type="date" min="1900-01-01" max="9999-12-31" lang="es-AR"></div></div>
+     <div><label for="time">Hora</label><div class="inputicon"><i data-i="clock"></i><input autocomplete="off" id="time" type="time" lang="es-AR"></div></div>
+    </div>
+    <div>
+     <div class="labelrow"><label for="kind">Tipo de incidente</label><span class="auto" id="detected"><i data-i="wand"></i>Detectado</span></div>
+     <div class="selectbox inputicon"><i data-i="alert"></i><select id="kind"></select><i data-i="down"></i></div>
+    </div>
+   </div>
+   <div id="actions" class="fields" role="tabpanel" aria-labelledby="tab-actions" hidden>
+    <div><label for="notes">Acciones inmediatas</label><textarea autocomplete="off" id="notes" rows="4" maxlength="2000" placeholder="Detallá qué se hizo tras el incidente. Escribí una acción por línea."></textarea></div>
+    <div class="suggestions">
+      <div class="labelrow"><strong><i data-i="wand"></i>Medidas sugeridas</strong><label class="switch" for="autoSuggest"><input type="checkbox" role="switch" aria-label="Incluir sugerencias de prevención" id="autoSuggest"><span></span></label></div>
+      <p id="explainIdeas" class="hint"></p>
+      <div id="ideas"></div>
+      <div class="ideaTools"><button id="sources" class="small link">Ver fuentes</button><button id="resetIdeas" class="small link">Restablecer</button></div>
+    </div>
+    <div><label for="measures">Medidas propias</label><textarea autocomplete="off" id="measures" rows="3" maxlength="2000" placeholder="Agregá otras medidas y explicá para qué sirven. Escribí una por línea."></textarea></div>
+   </div>
+   <div id="script" class="fields" role="tabpanel" aria-labelledby="tab-script" hidden>
+    <div class="labelrow"><strong>Subtítulos del video</strong><button class="link small" id="resetScript">Restablecer</button></div>
+    <p class="hint" id="scriptHint">Podés corregir el texto de cada escena o agregar una imagen en lugar de la animación.</p>
+    <div id="edits"></div>
+   </div>
+   <div class="foot">
+    <button type="button" id="generate" class="orange"><i data-i="play"></i><span>Generar video</span></button>
+    <div class="private"><i data-i="lock"></i>Los datos se procesan en este dispositivo</div>
+   </div>
+  </section>
+  <section class="studio" aria-label="Estudio de video">
+   <div class="bar">
+    <div class="preview-title"><h2>Vista previa</h2><span class="ratio">16:9</span></div>
+    <div class="studioTools">
+     <button type="button" class="plain" id="voiceBtn" aria-label="Narración en español"><i data-i="voice"></i><span>Narración</span></button>
+     <button type="button" class="plain tune" id="tune" aria-label="Ajustar escena"><i data-i="sliders"></i><span>Ajustar escena</span></button>
+    </div>
+   </div>
+   <div id="player" class="player">
+    <div class="screen">
+     <canvas id="screen" width="1280" height="720" role="img" aria-label="Recreación ilustrada del incidente"></canvas>
+     <button id="screenPlay" aria-label="Reproducir o pausar"></button>
+     <div class="empty" id="empty" hidden><div><i data-i="clapper"></i><strong>Tu video empieza con el relato</strong><span>Escribí la descripción del incidente.</span><button class="link" id="loadExample">Cargar ejemplo</button></div></div>
+    </div>
+    <div class="controls">
+     <button class="square" id="play" aria-label="Reproducir" title="Reproducir (espacio)"><i data-i="play"></i></button>
+     <button class="square" id="restart" aria-label="Volver al inicio" title="Volver al inicio"><i data-i="restart"></i></button>
+     <div class="time"><span id="elapsed">00:00</span><span class="slash">/</span><span id="length">00:00</span></div>
+     <input type="range" min="0" max="1" step="0.01" value="0" id="seek" aria-label="Posición del video">
+     <button class="square" id="mute" aria-label="Silenciar vista previa" title="Silenciar vista previa"><i data-i="sound"></i></button>
+     <button id="speed" aria-label="Velocidad de vista previa" title="Velocidad de vista previa">1×</button>
+     <button class="square" id="full" aria-label="Pantalla completa" title="Pantalla completa"><i data-i="expand"></i></button>
+    </div>
+   </div>
+   <div class="timelineHead"><h2>Escenas</h2><span class="count" id="count"></span><button id="reviewIdeas" class="plain small" hidden><i data-i="shield"></i><span>Ver medidas</span></button><button id="editScript" class="plain small"><i data-i="pencil"></i>Editar guion</button></div>
+   <div id="timeline"></div>
+   <p id="notice" class="hint" hidden></p>
+  </section>
+ </div>
+</main>
+<input autocomplete="off" id="openFile" type="file" accept=".json,application/json" hidden>
+<input autocomplete="off" id="imageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+<input autocomplete="off" id="voiceFile" type="file" accept="audio/mpeg,audio/wav,audio/mp4,audio/ogg,audio/webm,.mp3,.m4a,.wav" hidden>
+<dialog id="modal" aria-labelledby="modalTitle">
+ <div class="modalhead"><h2 id="modalTitle"></h2><button class="plain square" id="close" aria-label="Cerrar"><i data-i="x"></i></button></div>
+ <div id="modalBody"></div>
+ <div class="modalfoot" id="modalFoot"></div>
+</dialog>
+<div class="toast" role="status" id="toast" hidden></div>
+<aside id="voiceProgress" hidden>
+  <div><strong id="fragmentStatus" aria-live="polite">Preparando voz</strong><small id="downloadStatus"></small><progress id="voiceMeter" max="1" value="0" aria-label="Progreso de la narración"></progress></div>
+  <button id="stopReading">Cancelar</button>
+</aside>
+</body>
+</html>
