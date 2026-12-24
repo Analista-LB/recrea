@@ -1,6 +1,7 @@
 (() => {
 'use strict';
 const $=id=>document.getElementById(id);
+const pocket=matchMedia('(max-width:870px)');
 const ctx=$('screen').getContext('2d',{alpha:false});
 const names={slip:'Resbalón y caída',trip:'Tropiezo y caída',fall:'Caída al mismo nivel',height:'Caída de altura',impact:'Golpe por un objeto',cut:'Corte',pinch:'Atrapamiento',strain:'Sobreesfuerzo',vehicle:'Incidente con vehículo',burn:'Quemadura',electric:'Contacto eléctrico',exposure:'Exposición a sustancias',other:'Otro · Escena general'};
 names.forklift='Choque de autoelevador';
@@ -55,13 +56,14 @@ function optionList(opts,selected){
 }
 function modal(title,body,items,onClose=null){
   if($('modal').open)closeModal();
+  $('modal').classList.remove('reportDialog','outputDialog');
   stop();$('toast').hidden=true;$('modalTitle').textContent=title;$('modalBody').innerHTML=body;
   const foot=$('modalFoot');foot.replaceChildren();
   for(const [name,cls,action] of items){
     const item=document.createElement('button');item.type='button';item.className=cls;
     item.textContent=name;item.onclick=action||closeModal;foot.append(item);
   }
-  closeHook=onClose;$('modal').showModal();
+  closeHook=onClose;$('modal').showModal();$('modal').scrollTop=0;
 }
 function closeModal(){
   if(!$('modal').open)return;
@@ -102,7 +104,7 @@ function autoTitle(){
 }
 function setTitle(){
   const heading=project.title||autoTitle();$('heading').textContent=heading;
-  $('example').hidden=!isExample;
+  $('example').hidden=!isExample;$('quickNew').hidden=!isExample;
 }
 $('rename').onclick=()=>{
   flush();modal('Título del proyecto','<div><label for="projectTitle">Nombre del archivo</label><input id="projectTitle" maxlength="85" placeholder="Usar título automático"></div>',[['Cancelar','outline'],['Aplicar','dark',()=>{
@@ -111,7 +113,7 @@ $('rename').onclick=()=>{
   const inp=$('projectTitle');inp.value=$('heading').textContent;inp.select();
   inp.onkeydown=e=>{if(e.key==='Enter')$('modalFoot').lastChild.click()};
 };
-function touch(){dirty=true;isExample=false;$('example').hidden=true}
+function touch(){dirty=true;isExample=false;$('example').hidden=true;$('quickNew').hidden=true}
 function decisions(){
   return proposed.items.map(item=>{
     const change=project.prevention.changes.find(c=>c.base===item.text);
@@ -235,6 +237,8 @@ function refresh(show){
   stop();track=null;clearTimeout(refreshId);refreshId=0;
   current=model();movie=makeMovie(current);
   const enabled=!!project.description.trim();
+  $('approxTime').checked=project.approx;
+  $('approxTime').disabled=!project.time;
   $('counter').textContent=project.description.length+' / 4000';
   const detected=analysis.kind!=='other'&&enabled;
   const kindNames=current.props.recover?{...names,slip:'Resbalón sin caída',trip:'Tropiezo sin caída'}:names;
@@ -248,7 +252,7 @@ function refresh(show){
   $('notice').hidden=!enabled||(current.kind!=='other'&&!illustration);
   $('notice').textContent=illustration?'El obstáculo es ilustrativo. En «Ajustar escena» podés elegir contra qué chocó el autoelevador, la carga y el sentido de marcha.':'La escena general mantiene el relato sin simular un mecanismo específico. Podés elegir otro tipo o agregar fotos en Guion.';
   $('screen').setAttribute('aria-label',enabled?'Recreación ilustrativa de '+kindNames[current.props.forklift?'forklift':current.kind].toLowerCase():'Sin descripción');
-  for(const id of ['export','play','restart','speed','seek','screenPlay','full','editScript'])$(id).disabled=!enabled;
+  for(const id of ['export','makeReport','play','restart','speed','seek','screenPlay','full','editScript'])$(id).disabled=!enabled;
   $('length').textContent=enabled?timecode(movie.duration,true):'00:00';
   $('seek').max=movie.duration;
   voiceStatus();
@@ -256,6 +260,7 @@ function refresh(show){
   makeThumbnails(enabled);
   const scene=movie.scenes.find(s=>s.id===show);
   display(scene?scene.start:0);
+  if(!enabled){ctx.fillStyle='#17344e';ctx.fillRect(0,0,1280,720)}
 }
 function makeThumbnails(enabled){
   const tl=$('timeline');tl.replaceChildren();
@@ -305,8 +310,8 @@ function voiceStatus(){
   const v=project.voice,enabled=v.enabled;
   const label=preparing?'Preparando…':enabled?'Narración':'Sin narración';
   $('generate').classList.toggle('preparing',!!preparing);
-  $('generate').querySelector('span').textContent=preparing?'Preparando voz…':'Generar video';
-  $('generate').title=preparing?'Cancelar preparación':'Generar video';
+  $('generate').querySelector('span').textContent=preparing?'Preparando voz…':pocket.matches?'Ver simulación':'Generar video';
+  $('generate').title=preparing?'Cancelar preparación':'Ver simulación';
   $('generate').setAttribute('aria-busy',String(!!preparing));
   $('voiceBtn').querySelector('span').textContent=label;
   $('voiceBtn').classList.toggle('withVoice',enabled);
@@ -506,7 +511,15 @@ function replaceWith(fn){
   if(!dirty){fn();return}
   modal('Cambiar de proyecto','<p>Hay cambios sin guardar. Podés descargar el proyecto antes de continuar.</p>',[['Cancelar','outline'],['Continuar sin guardar','dark',()=>{closeModal();fn()}]]);
 }
-$('newBtn').onclick=()=>replaceWith(()=>{sampleFields=false;setProject();$('description').focus()});
+$('quickNew').onclick=$('newBtn').onclick=()=>replaceWith(()=>{sampleFields=false;setProject();$('description').focus()});
+$('setNow').onclick=()=>{
+  const now=new Date(), pad=n=>String(n).padStart(2,'0');
+  project.date=$('date').value=[now.getFullYear(),pad(now.getMonth()+1),pad(now.getDate())].join('-');
+  project.time=$('time').value=pad(now.getHours())+':'+pad(now.getMinutes());
+  project.approx=false;touch();refresh();
+};
+$('approxTime').onchange=()=>{project.approx=$('approxTime').checked;touch();refresh()};
+pocket.addEventListener?.('change',()=>{if(!preparing)voiceStatus()});
 function startExample(){sampleFields=true;setProject(example,{},true)}
 $('resetExample').onclick=$('loadExample').onclick=()=>replaceWith(startExample);
 function tuneField(id,label,dict,value){
@@ -548,8 +561,9 @@ $('helpBtn').onclick=()=>modal('Cómo usar Recrea',
   '<p><strong>2. Revisá la recreación.</strong> La app usa palabras del relato para elegir una de 14 animaciones ilustrativas. Podés ajustar el lugar, la carga o la zona señalada. Para un choque de autoelevador, indicá contra qué chocó y si circulaba marcha atrás. Para otros casos, elegí la escena general o usá fotos propias en Guion.</p>'+
   '<p><strong>3. Revisá las medidas.</strong> En Acciones, editá o desmarcá las sugerencias y agregá las medidas de tu organización. Ver fuentes muestra las guías que se usaron. Validá las propuestas con Seguridad e Higiene.</p>'+
   '<p><strong>4. Elegí la narración.</strong> La voz neuronal de Piper lee el relato y explica las medidas al final. Podés ajustar el ritmo, el volumen y usar tus propias grabaciones. El altavoz solo silencia la vista previa.</p>'+
-  '<p><strong>5. Guardá tu trabajo.</strong> Exportar video incluye la narración si está activada. Guardar proyecto conserva los textos, las fotos, los ajustes y las grabaciones importadas. Volvé a cargarlo con Abrir.</p>'+
-  '<p class="hint">El relato, las grabaciones y las fotos se procesan en tu dispositivo. No hay guardado automático. Usá Chrome o Edge actualizado para exportar. La recreación no determina la causa del accidente.</p>'+
+  '<p><strong>5. Creá el reporte.</strong> Elegí Planilla en video para compartir la alerta con la simulación, Planilla interactiva para leerla e imprimirla desde el navegador o Solo simulación. Las dos planillas incluyen el relato tal como lo escribiste.</p>'+
+  '<p><strong>6. Guardá tu trabajo.</strong> Guardar proyecto conserva textos, fotos, ajustes y grabaciones. Volvé a cargarlo con Abrir.</p>'+
+  '<p class="hint">El relato, las grabaciones y las fotos se procesan en tu dispositivo. No hay guardado automático. Usá un navegador actualizado y mantené esta pestaña visible al crear el reporte. La recreación no determina la causa del accidente.</p>'+
   '<p class="hint">Voz Claude · Piper · Español de México.'+(narrator.local?' <a class="creditLink" href="./licenses/index.html" target="_blank" rel="noopener noreferrer">Créditos, licencias y código fuente</a>':'')+'</p>',
   [['Entendido','dark']]);
 function filename(){
@@ -638,49 +652,163 @@ $('openFile').onchange=async e=>{
   }catch{toast('No se pudo abrir. Elegí un proyecto .recrea.json guardado desde Recrea.')}
 };
 window.addEventListener('beforeunload',e=>{if(dirty||busy){e.preventDefault();e.returnValue=''}});
-async function runExport(){
-  closeModal();busy=true;
+let outputMode='card';
+const mobile=()=>pocket.matches||navigator.maxTouchPoints>1&&matchMedia('(pointer:coarse)').matches;
+function makeReportData(){
+  return {
+    title:$('heading').textContent,
+    description:project.description.trim(),classification:current.classification,area:current.area,
+    date:current.date?current.date.split('-').reverse().join('/'):'',
+    time:current.time?current.time+(current.approx?' aprox.':''):'',
+    actions:current.actions,measures:current.measures,suggested:!!current.suggested,
+    narrated:project.voice.enabled,duration:timecode(movie.duration)
+  };
+}
+function reviewOutput(){
+  flush();
+  if(!project.description.trim()||busy||preparing)return;
+  stop();
+  const r=makeReportData(),job=movie;
+  const preview=createAlertFilm(r,job);
+  const scene=job.scenes.find(s=>s.id==='event')||job.scenes[0];
+  const t=scene.start+Math.min(scene.duration,6)*.43;
+  modal('Crear reporte',
+    '<div class="formatBlock"><label for="reportMode">Formato de descarga</label><div class="selectbox inputicon">'+
+     '<select id="reportMode"><option value="card">Planilla en video</option><option value="sheet">Planilla interactiva (HTML)</option><option value="clip">Solo simulación</option></select>'+ico('down')+'</div><p class="hint" id="modeHelp" aria-live="polite"></p></div>'+
+    '<canvas id="reportPreview" class="exportPoster" width="1280" height="720" aria-label="Vista previa de la descarga"></canvas>'+
+    '<div class="fileInfo"><span id="filmInfo"></span><span>'+ (r.narrated?'Con narración':'Sin narración')+'</span></div>'+
+    '<details id="reviewText"><summary>Revisar datos de la planilla</summary><dl></dl></details>'+
+    '<p class="hint" id="privacyHint"></p>',
+    [['Editar','outline',closeModal],[mobile()?'Generar archivo':'Crear y descargar','orange',beginExport]]);
+  $('modal').classList.add('reportDialog');
+  const info=$('reviewText').querySelector('dl');
+  for(const [label,text] of [['Clasificación',r.classification],['Área',r.area],['Fecha',r.date],['Hora',r.time],['Descripción del evento',r.description],['Acciones inmediatas',r.actions],['Medidas preventivas',r.measures]]){
+    const dt=document.createElement('dt'),dd=document.createElement('dd');
+    dt.textContent=label;dd.textContent=text||'Sin informar';info.append(dt,dd);
+  }
+  const select=$('reportMode');
+  select.value=outputMode;
+  const update=()=>{
+    outputMode=select.value;
+    $('reviewText').hidden=outputMode==='clip';
+    $('filmInfo').textContent=job.scenes.length+' escenas · HD 1280 × 720';
+    $('modeHelp').textContent={
+      card:'Un video para compartir desde el teléfono. La simulación se reproduce dentro de la alerta. Girá el teléfono para verla mejor.',
+      sheet:'Un archivo para abrir en el navegador. Incluye el texto completo y el video con controles. Al imprimir se verá una imagen del video.',
+      clip:'Video de la simulación con subtítulos y las medidas seleccionadas. Se descarga en MP4 o WebM según el navegador.'
+    }[outputMode];
+    $('privacyHint').textContent=(outputMode!=='clip'?'Se incluye la descripción original. ':'')+'Revisá los datos personales antes de compartir.'+(r.suggested?' Validá las sugerencias con Seguridad e Higiene.':'');
+    (outputMode==='clip'?job:preview).render($('reportPreview').getContext('2d'),t);
+  };
+  select.onchange=update;update();
+}
+function presentOutput({video,deliver,ext,report,mode,name,poster}){
+  const sheet=mode==='sheet',clip=mode==='clip';
+  const type=sheet?'html':ext;
+  const outName=(clip?'':'Alerta-')+name+'.'+type;
+  const screenURL=URL.createObjectURL(video),fileURL=sheet?URL.createObjectURL(deliver):screenURL;
+  const fileLabel=type.toUpperCase();
+  modal(clip?'Video listo':'Reporte listo',
+   '<video id="result" class="exportPoster" controls playsinline preload="metadata"></video>'+
+   '<p id="report"></p><p class="hint" id="fileHelp"></p><p role="status" id="shareProblem" class="hint" hidden></p>',
+   [],()=>{
+     const media=$('result');
+     if(media){media.pause();media.removeAttribute('src');media.load()}
+     setTimeout(()=>{URL.revokeObjectURL(screenURL);if(sheet)URL.revokeObjectURL(fileURL)},60000);
+   });
+  $('modal').classList.add('outputDialog');
+  if(poster)$('result').poster=poster;
+  $('result').src=screenURL;
+  $('report').textContent=fileLabel+' · '+report.duration+' · '+(report.narrated?'Con voz':'Sin voz')+' · '+(deliver.size/1e6).toLocaleString('es-AR',{maximumFractionDigits:1})+' MB';
+  $('fileHelp').textContent=sheet?'Esta es la simulación incluida en la planilla. Abrí el HTML descargado en el navegador para leer la alerta completa.':mobile()?'Guardá el video en tu teléfono. Para leerlo en pantalla completa, girá el teléfono.':'Si la descarga no empezó, usá el botón de abajo.';
+  const foot=$('modalFoot');
+  const link=document.createElement('a');
+  link.id='downloadFile';link.className='orange download';link.href=fileURL;link.download=outName;
+  link.innerHTML=ico('download')+'Descargar '+fileLabel;
+  foot.append(link);
+  if(sheet){
+    const raw=document.createElement('a');raw.href=screenURL;raw.download=name+'.'+ext;
+    raw.className='link extractMovie';raw.textContent='Descargar solo la simulación ('+ext.toUpperCase()+')';
+    $('modalBody').append(raw);
+  }
+  let file=null;
+  try{
+    const f=new File([deliver],outName,{type:sheet?'text/html':'video/'+ext});
+    if(navigator.share&&navigator.canShare?.({files:[f]}))file=f;
+  }catch{}
+  if(file){
+    const button=document.createElement('button');
+    button.id='shareFile';button.className='dark';button.innerHTML=ico('share')+'Compartir';
+    button.onclick=async()=>{
+      try{
+        $('result').pause();$('shareProblem').hidden=true;
+        await navigator.share({files:[file]});
+      }catch(e){
+        if(e.name==='AbortError'||!$('shareProblem'))return;
+        $('shareProblem').hidden=false;
+        $('shareProblem').textContent='Este navegador no pudo compartir el archivo. Descargalo y adjuntalo desde tu teléfono.';
+      }
+    };
+    foot.prepend(button);
+  }
+  if(!mobile())link.click();
+}
+async function beginExport(){
+  const mode=outputMode;
+  closeModal();
+  if(!project.description.trim()||preparing||busy)return;
+  stop();
+  const job=movie;
+  if(!await prepareTrack()||movie!==job)return;
+  const report=makeReportData();
+  const name=filename(),out=filmCanvas(),g=out.getContext('2d',{alpha:false});
   const controller=new AbortController(),signal=controller.signal;
-  const out=filmCanvas(),g=out.getContext('2d',{alpha:false}),job=movie;
-  const name=filename();let url=null;
-  modal('Exportando video','<canvas class="exportPoster" width="384" height="216" id="poster"></canvas><div class="labelrow"><strong id="percent">Preparando…</strong><span>1280 × 720</span></div><progress id="progress" max="1" value="0"></progress><p class="hint">Mantené esta pestaña visible hasta que finalice la exportación.</p>',[['Cancelar','outline']],()=>{controller.abort();busy=false});
+  const pocketMode=mobile();
+  let lock=null;
+  busy=true;
+  modal('Generando archivo','<canvas class="exportPoster" width="384" height="216" id="poster"></canvas><div class="labelrow"><strong id="percent" aria-live="polite">Preparando…</strong><span>1280 × 720</span></div><progress id="progress" max="1" value="0"></progress><p class="hint">Mantené esta pantalla abierta y visible hasta que termine.</p>',[['Cancelar','outline']],()=>{controller.abort();busy=false});
   const poster=$('poster').getContext('2d');let last=-1;
   try{
-    const {blob,ext}=await exportVideo({canvas:out,duration:job.duration,fps:30,signal,narration:track,
-      draw:sec=>job.render(g,sec),
+    if(pocketMode&&navigator.wakeLock){
+      try{lock=await navigator.wakeLock.request('screen')}catch{}
+    }
+    if(signal.aborted)return;
+    const renderJob=mode==='card'?createAlertFilm(report,job):job;
+    const {blob,ext}=await exportVideo({canvas:out,duration:job.duration,fps:pocketMode?24:30,signal,narration:track,context:narrator.activeContext,
+      draw:sec=>renderJob.render(g,sec),
       onProgress:v=>{
         if(signal.aborted)return;
         const value=Math.round(v*100);if(last===value)return;last=value;
         $('progress').value=v;$('percent').textContent='Procesando '+value+' %';poster.drawImage(out,0,0,384,216);
       }});
     if(signal.aborted)return;
-    busy=false;url=URL.createObjectURL(blob);
-    const filename=name+'.'+ext;
-    modal('Video listo','<video id="result" class="exportPoster" controls playsinline></video><p id="report"></p><p class="hint">Si la descarga no comenzó, usá el botón de abajo.</p>',[['Cerrar','outline']],()=>{setTimeout(()=>URL.revokeObjectURL(url),60000)});
-    $('result').src=url;
-    $('report').textContent=ext.toUpperCase()+' · 1280 × 720 · '+timecode(job.duration,true)+' · '+(track?'Con voz':'Sin voz')+' · '+(blob.size/1e6).toLocaleString('es-AR',{maximumFractionDigits:1})+' MB';
-    const a=document.createElement('a');a.className='orange download';a.href=url;a.download=filename;a.innerHTML=ico('download')+'Descargar '+ext.toUpperCase();
-    $('modalFoot').append(a);a.click();
+    let deliver=blob,printFrame='';
+    if(mode!=='sheet'){
+      const scene=job.scenes.find(s=>s.id==='event')||job.scenes[0];
+      renderJob.render(g,scene.start+Math.min(6,scene.duration)*.43);
+      printFrame=out.toDataURL('image/jpeg',.9);
+    }
+    if(mode==='sheet'){
+      $('percent').textContent='Integrando el video…';
+      printFrame=alertSheet.frame(job);
+      deliver=await alertSheet.build(report,blob,ext,printFrame,signal);
+    }
+    if(signal.aborted)return;
+    busy=false;
+    presentOutput({video:blob,deliver,ext,report,mode,name,poster:printFrame});
   }catch(err){
     if(signal.aborted)return;
     console.error(err);busy=false;
-    modal('No se pudo exportar','<p>Probá de nuevo en Chrome o Edge con la pestaña visible. Podés guardar el proyecto para conservar los cambios.</p>',[['Cerrar','outline'],['Reintentar','dark',runExport]]);
+    modal('No se pudo generar el archivo','<p>Mantené la pantalla encendida y probá de nuevo en Chrome o Safari actualizado. Guardá el proyecto para abrirlo en otro equipo si el problema continúa.</p>',[['Cerrar','outline'],['Reintentar','dark',beginExport]]);
+  }finally{
+    if(lock)lock.release().catch(()=>{});
+    out.width=out.height=1;
   }
 }
-$('export').onclick=async()=>{
-  flush();
-  if(!project.description.trim())return;
-  stop();if(!await prepareTrack())return;
-  const total=movie.scenes.length;
-  modal('Exportar video','<canvas id="poster" class="exportPoster" width="640" height="360"></canvas>'+
-    '<p><strong>HD 1280 × 720</strong> · '+total+' escenas · '+timecode(movie.duration,true)+' · '+(track?'Con narración':'Sin sonido')+'</p>'+
-    (current.suggested?'<p><strong>Incluye sugerencias de prevención.</strong> Validalas con Seguridad e Higiene antes de difundir el video. Podés editarlas en Acciones.</p>':'')+
-    '<p>Revisá el guion, las imágenes y los datos personales antes de compartir esta recreación ilustrativa.</p>'+
-    '<p class="hint">El archivo se generará en este dispositivo en MP4 o, si el navegador no lo admite, en WebM.</p>',
-    [[current.suggested?'Ver medidas':'Cancelar','outline',current.suggested?()=>{closeModal();$('reviewIdeas').click()}:closeModal],['Exportar y descargar','orange',runExport]]);
-  const thumb=$('poster').getContext('2d');thumb.scale(.5,.5);movie.render(thumb,0);
-};
-scriptUI();startExample();
+$('makeReport').onclick=$('export').onclick=reviewOutput;
+scriptUI();
+const initial=new URLSearchParams(location.search);
+if(initial.get('nuevo')==='1'||(pocket.matches&&!initial.has('ejemplo')))setProject();else startExample();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).catch(()=>{});
 })();
 

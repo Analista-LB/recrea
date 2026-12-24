@@ -5,6 +5,11 @@
   class CodecError extends Error {}
   const sampleRate = 48000, aacSize = 1024, audioBitrate = 96000;
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  function constrainedDevice() {
+    const n=globalThis.navigator;
+    return !!(n?.userAgentData?.mobile || (n?.maxTouchPoints && globalThis.matchMedia?.('(pointer:coarse)').matches)
+      || (n?.deviceMemory && n.deviceMemory <= 4));
+  }
   function check(signal) {
     if (signal?.aborted) throw new DOMException('Se canceló la exportación.', 'AbortError');
   }
@@ -50,7 +55,7 @@
   const matrix = u32(65536, 0, 0, 0, 65536, 0, 0, 0, 0x40000000);
 
   // AAC-LC mono. El origen es el AudioBuffer ya sincronizado con el guion.
-  async function encodeVoice({narration, frames, fps, signal}) {
+  async function encodeVoice({narration, frames, fps, signal, compact}) {
     if (typeof AudioEncoder !== 'function' || typeof AudioData !== 'function')
       throw new CodecError('El navegador no dispone de un codificador AAC.');
     const config = {codec: 'mp4a.40.2', sampleRate, numberOfChannels: 1,
@@ -73,7 +78,16 @@
             const bytes = zero(chunk.byteLength);
             chunk.copyTo(bytes);
             if (!bytes.length) throw new CodecError('El codificador AAC devolvió un paquete vacío.');
-            packets.push(bytes);
+            // Algunos codificadores devuelven AAC con encabezado ADTS. MP4 guarda los datos crudos.
+            if (bytes.length>=7 && bytes[0]===255 && (bytes[1]&0xf6)===0xf0) {
+              const size=((bytes[3]&3)<<11)|(bytes[4]<<3)|(bytes[5]>>5);
+              const channels=((bytes[2]&1)<<2)|(bytes[3]>>6);
+              const skip=(bytes[1]&1)?7:9;
+              if (size!==bytes.length || size<=skip || (bytes[2]>>6)!==1 ||
+                  ((bytes[2]>>2)&15)!==3 || channels!==1 || (bytes[6]&3)!==0)
+                throw new CodecError('El audio AAC no tiene el formato esperado.');
+              packets.push(bytes.subarray(skip));
+            } else packets.push(bytes);
           } catch (e) { failed = e; }
         },
         error(e) { failed = e; }
@@ -83,14 +97,18 @@
       for (let i = 0; i < total; i += aacSize) {
         check(signal);
         if (failed) throw failed;
-        const block = new Float32Array(aacSize);
-        block.set(samples.subarray(i, Math.min(i + aacSize, total)));
+        let block = samples.subarray(i, Math.min(i + aacSize, total));
+        if (block.length<aacSize) {
+          const padded = new Float32Array(aacSize);
+          padded.set(block);
+          block=padded;
+        }
         const data = new AudioData({format:'f32-planar', sampleRate, numberOfChannels:1,
           numberOfFrames:aacSize, timestamp: Math.round(i * 1e6 / sampleRate), data:block});
         try { encoder.encode(data); }
         finally { data.close(); }
         const start = performance.now();
-        while (encoder.encodeQueueSize >= 48) {
+        while (encoder.encodeQueueSize >= (compact?16:48)) {
           if (failed) throw failed;
           check(signal);
           if (performance.now() - start > 15000) throw new CodecError('Se interrumpió la codificación AAC.');
@@ -187,11 +205,10 @@
           Math.min(audio.packets.length, Math.ceil(((i+1) * sampleRate + audio.delay)/aacSize));
         if (stop <= audioIndex) return;
         sounds.push({count:stop-audioIndex, offset});
-        while (audioIndex < stop) {
-          const packet = audio.packets[audioIndex++];
-          media.push(packet);
-          offset += packet.length;
-        }
+        const segment=new Blob(audio.packets.slice(audioIndex,stop));
+        media.push(segment);
+        offset+=segment.size;
+        audioIndex=stop;
       });
       if (offset + 8 > 0xffffffff) throw new Error('Dividí la secuencia en videos más cortos.');
       const tick = 1000, scale = fps * tick, duration = n * tick;
@@ -235,13 +252,17 @@
   }
 
   async function encodeFrames(job, config) {
-    const {canvas, draw, fps, frames, onProgress, signal} = job;
+    const {canvas, draw, fps, frames, onProgress, signal, compact} = job;
     const track = mp4Track(canvas.width, canvas.height, fps, job.audio);
     let encoder, failed, produced = 0, lastUpdate = performance.now();
     const stamp = i => Math.round(i * 1e6 / fps);
     function codec(fn) {
       try { return fn(); }
       catch (e) { throw new CodecError(e.message); }
+    }
+    async function flush() {
+      try { await bounded(encoder.flush(),signal); }
+      catch (e) { check(signal); throw new CodecError(e.message); }
     }
     try {
       encoder = codec(() => new VideoEncoder({
@@ -265,24 +286,22 @@
         try { codec(() => encoder.encode(frame, {keyFrame: i % (2*fps) === 0})); }
         finally { frame.close(); }
         const start = performance.now();
-        while (encoder.encodeQueueSize >= 7) {
+        while (encoder.encodeQueueSize >= (compact ? 3 : 7)) {
           if (failed) throw failed;
           check(signal);
           if (performance.now() - start > 20000) throw new CodecError('El codificador dejó de responder.');
           await pause(4);
         }
-        if (performance.now() - lastUpdate >= 50) {
+        // Algunos aceleradores quitan cuadros de la cola antes de liberar sus superficies.
+        if (compact && i+1-produced>=16 && i+1<frames) await flush();
+        if (performance.now() - lastUpdate >= (compact ? 32 : 50)) {
           onProgress(Math.min(0.99, produced / frames));
           await pause(0);
           lastUpdate = performance.now();
         }
       }
       if (failed) throw failed;
-      try { await bounded(encoder.flush(), signal); }
-      catch (e) {
-        check(signal);
-        throw new CodecError(e.message);
-      }
+      await flush();
       check(signal);
       if (failed) throw failed;
       return {blob: track.finish(frames), ext: 'mp4'};
@@ -291,16 +310,76 @@
     }
   }
 
-  async function containsVoice(blob, ext) {
-    // En MP4 fragmentado la cabecera está al principio. Otros grabadores la ponen al final.
-    const n = Math.min(blob.size, 1024*1024);
-    const pieces = [blob.slice(0,n)];
-    if (blob.size > n) pieces.push(blob.slice(-n));
-    for (const piece of pieces) {
-      const text = new TextDecoder('iso-8859-1').decode(await piece.arrayBuffer());
-      if (ext === 'mp4' ? text.includes('soun') && text.includes('mp4a') : text.includes('A_OPUS')) return true;
+  // La extensión se obtiene de los bytes de la grabación, incluso si el móvil omite el MIME.
+  // Inspeccionar tablas MP4 y fragmentos evita copiar al montón de JS un video completo.
+  async function recordingFormat(blob, job) {
+    const bad=()=>{throw new CodecError('La grabación no contiene el video y las pistas esperadas.')};
+    const {signal,narration,frames}=job;
+    if (blob.size<16) bad();
+    let base=0, view=new DataView(await blob.slice(0,65536).arrayBuffer());
+    if (view.getUint32(0)===0x1a45dfa3) {
+      const header=new TextDecoder('iso-8859-1').decode(view);
+      if (!/V_(VP8|VP9|AV1|MPEG4\/ISO\/AVC)/.test(header) ||
+          (narration && !/A_(OPUS|VORBIS)/.test(header))) bad();
+      return 'webm';
     }
-    return false;
+    if (view.getUint32(4)!==0x66747970) bad(); // ftyp
+    const tracks=new Map();
+    let payload=false;
+    const read=async pos=>{
+      if (pos<base || pos+4>base+view.byteLength) {
+        check(signal);
+        base=pos;
+        view=new DataView(await blob.slice(base,base+16384).arrayBuffer());
+      }
+      if (pos+4>base+view.byteLength) bad();
+      return view.getUint32(pos-base);
+    };
+    // Solo se recorre la jerarquía estándar, sin entrar en mdat ni en los datos de muestras.
+    async function visit(start,end,track,level) {
+      if (level>7) bad();
+      for (let pos=start;pos+8<=end;) {
+        check(signal);
+        let size=await read(pos);
+        const type=await read(pos+4);
+        let body=pos+8;
+        if (!size) size=end-pos;
+        if (size===1) {
+          if (await read(body)) bad();
+          size=await read(body+4);
+          body+=8;
+        }
+        const next=pos+size;
+        if (body>next || next>end) bad();
+        switch(type) {
+          case 0x6d646174: payload ||= next>body;break; // mdat
+          case 0x6d6f6f76: case 0x6d6f6f66: // moov, moof
+          case 0x6d646961: case 0x6d696e66: case 0x7374626c: // mdia, minf, stbl
+            await visit(body,next,track,level+1); break;
+          case 0x7472616b: case 0x74726166: { // trak, traf
+            const t={count:0};
+            await visit(body,next,t,level+1);
+            const old=tracks.get(t.id);
+            if (t.id) tracks.set(t.id,{...old,...t,count:(old?.count||0)+t.count});
+            break;
+          }
+          case 0x746b6864: // tkhd
+            track.id=await read(body+((await read(body))>>>24 ? 20 : 12)); break;
+          case 0x74666864: track.id=await read(body+4);break; // tfhd
+          case 0x68646c72: track.handler=await read(body+8);break; // hdlr
+          case 0x73747364: track.codec=await read(body+12);break; // stsd
+          case 0x7374737a: case 0x73747a32: track.count+=await read(body+8);break; // stsz, stz2
+          case 0x7472756e: track.count+=await read(body+4);break; // trun
+        }
+        pos=next;
+      }
+    }
+    await visit(0,blob.size,{},0);
+    const list=Array.from(tracks.values());
+    const video=list.some(t=>t.handler===0x76696465 && t.codec && t.count>=Math.min(2,frames));
+    const voice=list.some(t=>t.handler===0x736f756e && t.codec && t.count>0);
+    if (!payload || !video || (narration && !voice)) bad();
+    return 'mp4';
   }
 
   async function record(job, mimeType, bitrate) {
@@ -311,13 +390,21 @@
       draw(0);
       try {
         stream = canvas.captureStream(fps);
+        if (!stream.getVideoTracks()[0]) throw new CodecError('No hay pista de video.');
         const options = {mimeType, videoBitsPerSecond: bitrate};
         if (narration) {
-          audioContext = new AudioContext({sampleRate});
+          // Reuse the context resumed by the tap that started narration.
+          // A second, delayed resume can be blocked on mobile browsers.
+          if(job.context?.state==='running')audioContext=job.context;
+          else {
+            const AC=globalThis.AudioContext||globalThis.webkitAudioContext;
+            try {audioContext=new AC({sampleRate});}
+            catch {audioContext=new AC();}
+          }
           if (audioContext.state !== 'running') await bounded(audioContext.resume(), signal, 4000);
           check(signal);
           const destination = audioContext.createMediaStreamDestination();
-          destination.channelCount = 1;
+          try {destination.channelCount=1;} catch { /* WebKit puede fijar dos canales. */ }
           source = audioContext.createBufferSource();
           source.buffer = narration;
           source.connect(destination);
@@ -325,15 +412,18 @@
           stream.addTrack(voiceTrack);
           options.audioBitsPerSecond = audioBitrate;
         }
-        recorder = new MediaRecorder(stream, options);
+        try {recorder=new MediaRecorder(stream,options);}
+        catch {recorder=new MediaRecorder(stream,{mimeType});}
       } catch (e) { check(signal); throw new CodecError(e.message); }
       const stopped = new Promise(resolve => { recorder.onstop = resolve; });
-      recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      recorder.ondataavailable = e => { if (e.data?.size && !signal?.aborted) chunks.push(e.data); };
       recorder.onerror = () => { failed = new CodecError('No se pudo grabar este formato.'); };
       const clock = audioContext ? () => audioContext.currentTime*1000 : () => performance.now();
-      const start = clock(), step = 1000 / fps;
+      const step = 1000 / fps;
+      let start;
       try {
-        recorder.start();
+        recorder.start(2000);
+        start=clock();
         if (source) source.start(start/1000);
       }
       catch (e) { throw new CodecError(e.message); }
@@ -342,6 +432,9 @@
       while (true) {
         check(signal);
         if (failed) throw failed;
+        if (globalThis.document?.hidden) throw new Error('Mantené el video en primer plano y volvé a exportarlo.');
+        if (track.readyState==='ended'||track.enabled===false||recorder.state==='inactive')
+          throw new CodecError('Se interrumpió la grabación del video.');
         if (audioContext && (audioContext.state !== 'running' || voiceTrack.readyState !== 'live' ||
             !voiceTrack.enabled || voiceTrack.muted || performance.now() - touched > 5000))
           throw new CodecError('Se interrumpió la grabación de la narración.');
@@ -349,7 +442,7 @@
         const frame = Math.min(frames-1, Math.floor(now / step));
         if (frame !== last) {
           draw(frame / fps);
-          track.requestFrame?.();
+          try {track.requestFrame?.();} catch { /* captureStream ya solicita los cuadros a la frecuencia indicada. */ }
           onProgress(frame / frames);
           last = frame;
           touched = performance.now();
@@ -360,32 +453,33 @@
       if (recorder.state !== 'inactive') recorder.stop();
       await bounded(stopped, signal);
       if (failed || !chunks.length) throw new CodecError('La grabación quedó vacía.');
-      const ext = (chunks[0].type || mimeType).includes('mp4') ? 'mp4' : 'webm';
-      const blob = new Blob(chunks, {type: 'video/' + ext});
-      if (narration && !(await containsVoice(blob, ext))) throw new CodecError('Falta la pista de narración.');
-      return {blob, ext};
+      const recording=new Blob(chunks);
+      const ext=await recordingFormat(recording,job);
+      return {blob: recording.slice(0,recording.size,'video/'+ext), ext};
     } finally {
-      if (recorder && recorder.state !== 'inactive') recorder.stop();
+      if (recorder && recorder.state !== 'inactive') try {recorder.stop();} catch {}
+      if (source) try {source.stop();} catch {}
+      if (source) try {source.disconnect();} catch {}
       source?.disconnect();
       stream?.getTracks().forEach(track => track.stop());
-      if (audioContext && audioContext.state !== 'closed') audioContext.close().catch(() => {});
+      if (audioContext && audioContext!==job.context && audioContext.state !== 'closed') try {await audioContext.close();} catch {}
     }
   }
 
-  window.exportVideo = async function exportVideo({canvas, draw, duration, fps = 30, onProgress = () => {}, signal, narration}) {
+  window.exportVideo = async function exportVideo({canvas, draw, duration, fps = 30, onProgress = () => {}, signal, narration, context}) {
     check(signal);
     if (!canvas?.width || !canvas.height || typeof draw !== 'function' ||
         !Number.isFinite(duration) || duration <= 0 || !Number.isInteger(fps) || fps <= 0)
       throw new Error('Revisá la duración y el formato del video.');
-    const {width, height} = canvas;
+    const {width, height} = canvas, compact=constrainedDevice();
     const frames = Math.max(1, Math.round(duration * fps));
-    const bitrate = Math.round(Math.min(14000000, Math.max(1800000, width * height * fps * 0.19)));
+    const bitrate = Math.round(Math.min(14000000, Math.max(1800000, width * height * fps * (compact ? 0.125 : 0.19))));
     if (narration != null && (narration.numberOfChannels !== 1 || narration.sampleRate !== sampleRate ||
         !narration.length || typeof narration.getChannelData !== 'function'))
       throw new Error('La narración debe ser mono a 48 kHz.');
     if (narration && narration.length > Math.ceil((frames+1)*sampleRate/fps))
       throw new Error('La narración excede la duración del video.');
-    const job = {canvas, draw, frames, fps, signal, onProgress, narration};
+    const job = {canvas, draw, frames, fps, signal, onProgress, narration, compact, context};
     async function attempt(run) {
       check(signal);
       onProgress(0);
@@ -404,9 +498,11 @@
       const blocks = Math.ceil(width/16) * Math.ceil(height/16);
       const level = blocks <= 3600 && blocks*fps <= 108000 ? '1F' :
         blocks <= 8192 && blocks*fps <= 245760 ? '28' : '2A';
-      for (const preference of ['no-preference', 'prefer-software']) {
+      const choices=[['42E0','no-preference'],['42E0','prefer-software']];
+      if (compact) choices.splice(1,0,['4200','no-preference']);
+      for (const [profile,preference] of choices) {
         const config = {
-          codec: 'avc1.42E0' + level, width, height, bitrate, framerate: fps,
+          codec: 'avc1.'+profile+level, width, height, bitrate, framerate: fps,
           latencyMode: 'quality', hardwareAcceleration: preference, avc: {format: 'avc'}
         };
         check(signal);
@@ -426,17 +522,23 @@
         if (file) return file;
       }
     }
+    job.audio=null;
     if (typeof MediaRecorder === 'function' && canvas.captureStream) {
+      // El tipo básico permite que Safari elija su perfil H.264 y su codificador AAC.
       const choices = narration
-        ? ['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus']
+        ? ['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']
         : ['video/mp4;codecs=avc1.42E01F','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
       for (const mime of choices) {
-        if (!MediaRecorder.isTypeSupported(mime)) continue;
+        check(signal);
+        if (typeof MediaRecorder.isTypeSupported==='function') {
+          try { if (!MediaRecorder.isTypeSupported(mime)) continue; }
+          catch {continue;}
+        } else if (mime.includes(';')) continue;
         const file = await attempt(() => record(job, mime, bitrate));
         if (file) return file;
       }
     }
-    if (narration) throw new Error('No se pudo exportar el video con narración. Probá con una versión actual de Chrome o Edge.');
-    throw new Error('No se pudo codificar el video. Probá con una versión actual de Chrome o Edge.');
+    if (narration) throw new Error('No se pudo exportar el video con narración. Volvé a intentarlo con Safari, Chrome o Edge actualizado.');
+    throw new Error('No se pudo codificar el video. Volvé a intentarlo con Safari, Chrome o Edge actualizado.');
   };
 })();

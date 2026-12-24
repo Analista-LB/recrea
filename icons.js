@@ -1,4 +1,5 @@
 const icons={
+  share:'M8 5 H4 Q3 5 3 7 V20 Q3 21 4 21 H16 Q17 21 17 20 V15 M11 3 H21 V13 M21 3 9 15',
   voice:'M9 7V4a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0V7M5 10a7 7 0 0 0 14 0m-7 7v5m-4 0h8',
   sound:'M3 9h4l5-5v16l-5-5H3ZM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',
   mute:'M3 9h4l5-5v16l-5-5H3ZM17 9l5 6m0-6-5 6',

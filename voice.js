@@ -183,7 +183,10 @@ async function assemble(movie,settings,signal,progress){
     parts.push({...item,pcm,slots:item.slots});
   }
   signal.throwIfAborted();
-  const result=compose(movie,parts,overrides,settings.volume/100);
+  if(engine&&(matchMedia("(pointer:coarse)").matches||navigator.deviceMemory<=4)){
+  engine.terminate();engine=null;
+}
+const result=compose(movie,parts,overrides,settings.volume/100);
   if(!result)throw Error('Agregá texto en Guion o en Acciones para narrar el video.');
   return result;
 }
@@ -250,6 +253,7 @@ function compose(movie,parts,overrides={},volume=1){
   return track;
 }
 window.narrator={warm,stop,play,clear,pack,manual,plan,compose,getText,decode,assemble,local,names,
+  get activeContext(){return ctx?.state==='running'?ctx:null},
   get muted(){return muted},set muted(b){muted=!!b;if(muted)stop()}};
 })();
 

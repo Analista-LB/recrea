@@ -2,7 +2,7 @@
 <html lang="es-AR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Recrea · Videos de seguridad laboral</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23f65a23'/%3E%3Cpath d='M12 8l13 8-13 8z' fill='white'/%3E%3C/svg%3E">
@@ -11,16 +11,18 @@
 <meta name="description" content="Creá una simulación ilustrada de un incidente laboral con narración en español y medidas de prevención editables desde tu navegador.">
 <link rel="apple-touch-icon" href="./icon-192.png">
 <link rel="manifest" href="./app.webmanifest">
-<link rel="stylesheet" href="./ui.css">
-<script defer src="./icons.js?v=590dd91715"></script>
+<link rel="stylesheet" href="./ui.css?v=6b1d2a0b34">
+<script defer src="./icons.js?v=8bae2b7d6d"></script>
 <script defer src="./analyze.js?v=1ffd2d02b2"></script>
 <script defer src="./prevention.js?v=43bfe14431"></script>
 <script defer src="./actors.js?v=31aa993e0e"></script>
 <script defer src="./backdrops.js?v=9451a34554"></script>
 <script defer src="./film.js?v=ad684e0ea4"></script>
-<script defer src="./voice.js?v=0362626faa"></script>
-<script defer src="./export.js?v=39a1358ae1"></script>
-<script defer src="./controller.js?v=2685feb26a"></script>
+<script defer src="./voice.js?v=0a3cbbe632"></script>
+<script defer src="./export.js?v=561c4ce624"></script>
+<script defer src="./alert-film.js?v=211ff58b02"></script>
+<script defer src="./alert-sheet.js?v=fb746976fe"></script>
+<script defer src="./controller.js?v=4be7ce36e4"></script>
 </head>
 <body spellcheck="false" translate="no">
 <header>
@@ -28,9 +30,9 @@
   <div class="brand"><svg aria-hidden="true" viewBox="0 0 42 42" width="39" height="39"><rect x="1" y="1" width="40" height="40" rx="12" fill="#fb6027"/><path d="M11 12.5c0-1.3 1.4-2.1 2.5-1.4l13.7 8.5c1 .6 1 2.2 0 2.8l-13.7 8.5c-1.1.7-2.5-.1-2.5-1.4z" fill="white"/><path d="m23 10 9 5.5m0 11L23 32" stroke="white" stroke-width="2.7" stroke-linecap="round" fill="none"/></svg>Recrea</div>
   <span class="tagline">Seguridad laboral</span>
   <nav>
-   <button id="newBtn" class="plain" title="Nuevo proyecto"><i data-i="plus"></i><span>Nuevo</span></button>
-   <button id="openBtn" class="plain" title="Abrir proyecto guardado"><i data-i="folder"></i><span>Abrir</span></button>
-   <button id="saveBtn" class="plain" title="Guardar proyecto editable"><i data-i="save"></i><span>Guardar proyecto</span></button>
+   <button id="newBtn" class="plain" aria-label="Nuevo reporte" title="Nuevo reporte"><i data-i="plus"></i><span>Nuevo</span></button>
+   <button id="openBtn" class="plain" aria-label="Abrir proyecto" title="Abrir proyecto guardado"><i data-i="folder"></i><span>Abrir</span></button>
+   <button id="saveBtn" class="plain" aria-label="Guardar proyecto" title="Guardar proyecto editable"><i data-i="save"></i><span>Guardar proyecto</span></button>
    <button id="helpBtn" class="plain square" aria-label="Cómo usar Recrea" title="Ayuda"><i data-i="help"></i></button>
   </nav>
  </div>
@@ -41,7 +43,7 @@
    <button class="rename" id="rename" title="Cambiar título del proyecto"><h1 id="heading">Tropiezo en el depósito</h1><i data-i="pencil"></i></button>
    <span class="tag" id="example">Ejemplo</span>
   </div>
-  <button id="export" class="dark"><i data-i="download"></i><span>Exportar video</span></button>
+  <button id="export" class="dark"><i data-i="file"></i><span>Crear reporte</span></button>
  </div>
  <div class="grid">
   <section class="panel" aria-label="Editor de video">
@@ -52,9 +54,9 @@
    </div>
    <div id="incident" class="fields" role="tabpanel" aria-labelledby="tab-incident">
     <div>
-     <div class="labelrow"><label for="description">Descripción del incidente</label><button type="button" class="link small" id="resetExample" hidden>Ver ejemplo</button></div>
+     <div class="labelrow"><label for="description">Descripción del incidente</label><button type="button" class="link small" id="resetExample" hidden>Ver ejemplo</button><button type="button" class="link small" id="quickNew" hidden>Nuevo reporte</button></div>
      <div class="descbox">
-      <textarea autocomplete="off" id="description" maxlength="4000" placeholder="Contá qué tarea se realizaba, qué ocurrió y cuáles fueron las consecuencias. Evitá nombres y datos personales."></textarea>
+      <textarea autocomplete="off" id="description" autocapitalize="sentences" maxlength="4000" placeholder="Contá qué tarea se realizaba, qué ocurrió y cuáles fueron las consecuencias. Evitá nombres y datos personales."></textarea>
       <div class="descfoot"><span id="counter">0 / 4000</span></div>
      </div>
     </div>
@@ -66,6 +68,7 @@
      <div><label for="date">Fecha</label><div class="inputicon"><i data-i="calendar"></i><input autocomplete="off" id="date" type="date" min="1900-01-01" max="9999-12-31" lang="es-AR"></div></div>
      <div><label for="time">Hora</label><div class="inputicon"><i data-i="clock"></i><input autocomplete="off" id="time" type="time" lang="es-AR"></div></div>
     </div>
+    <div id="stampRow"><button id="setNow" type="button" class="link small"><i data-i="clock"></i>Usar fecha y hora actuales</button><label class="check" for="approxTime"><input type="checkbox" id="approxTime">Hora aprox.</label></div>
     <div>
      <div class="labelrow"><label for="kind">Tipo de incidente</label><span class="auto" id="detected"><i data-i="wand"></i>Detectado</span></div>
      <div class="selectbox inputicon"><i data-i="alert"></i><select id="kind"></select><i data-i="down"></i></div>
@@ -88,6 +91,7 @@
    </div>
    <div class="foot">
     <button type="button" id="generate" class="orange"><i data-i="play"></i><span>Generar video</span></button>
+    <button type="button" id="makeReport" class="dark"><i data-i="file"></i><span>Crear reporte</span></button>
     <div class="private"><i data-i="lock"></i>Los datos se procesan en este dispositivo</div>
    </div>
   </section>
