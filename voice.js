@@ -7,7 +7,8 @@ const clips=new Map();
 // Piper runs in a dedicated worker. No project text enters a URL or request.
 const local=true, names=['Piper · Claude'];
 const cache=new Map();
-let engine=null, sequence=0, demo=null;
+let engine=null, sequence=0, demo=null, forkDemo=null;
+const readFork=()=>forkDemo??=fetch('./ejemplo-clark.json').then(r=>r.ok?r.json():{}).catch(()=>({}));
 const readDemo=()=>demo??=fetch('./ejemplo.json').then(r=>r.ok?r.json():{}).catch(()=>({}));
 function readWorker(text,rate,signal,report){
   return new Promise((resolve,reject)=>{
@@ -50,6 +51,7 @@ function readWorker(text,rate,signal,report){
 
 
 const demoTexts=new Set(["Un operario recorría el depósito para revisar el inventario.","Tropezó con un cable que cruzaba el pasillo y cayó hacia adelante.","Se golpeó una rodilla.","El equipo cerró el paso y avisó al supervisor.","¿Cómo podemos reducir el riesgo de que vuelva a pasar? Pedí que los cables queden fuera de las zonas de paso para que nadie se enganche al caminar.","Revisá la iluminación de los lugares de paso para poder distinguir obstáculos y cambios de nivel."]);
+const forkTexts=new Set(["En esta recreación, un autoelevador traslada una paleta de cerveza.","Durante la maniobra se produce un choque. El punto de impacto es ilustrativo.","El relato no detalla las consecuencias del choque.","¿Cómo podemos reducir el riesgo de que vuelva a pasar? Comprobá que la carga de bebidas esté estable y sujeta para evitar desplazamientos durante la maniobra.","En los cruces con poca visibilidad, bajá la velocidad y tocá la bocina para avisar que te acercás.","Adaptá la velocidad del autoelevador al espacio disponible para poder frenar a tiempo ante un obstáculo."]);
 function context(){
   if(!ctx||ctx.state==='closed')ctx=new AudioContext({sampleRate:hz});
   return ctx;
@@ -128,6 +130,7 @@ async function manual(url){
 function clear(){clips.clear();cache.clear();stop()}
 function spoken(item){
   let phrase=item.text.trim().replace(/\bRR\.?\s*HH\.?/gi,'Recursos Humanos')
+    .replace(/\bclark(?:e)?(s?)\b/gi,(_,s)=>s?'autoelevadores':'autoelevador')
     .replace(/\bE\.?P\.?P\b\.?/g,'equipo de protección personal')
     .replace(/\bA\.?R\.?T\b/g,'aseguradora de riesgos del trabajo')
     .replace(/\bhs\b\.?/gi,'horas').replace(/\.{2,}|…/g,',').replace(/\s+\/\s+/g,' o ')
@@ -149,7 +152,7 @@ function trimSpeech(samples){
 async function say(text,voice,rate,signal,report){
   const cacheId=JSON.stringify([text,voice,rate]);
   if(cache.has(cacheId))return cache.get(cacheId);
-  const take=(rate===0&&demoTexts.has(text))?(await readDemo())[text]:null;
+  const take=rate!==0?null:forkTexts.has(text)?(await readFork())[text]:demoTexts.has(text)?(await readDemo())[text]:null;
   signal.throwIfAborted();
   const bytes=take?dataBytes(take):await readWorker(text,rate,signal,report);
   const result=trimSpeech(await decode(bytes));

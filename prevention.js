@@ -24,6 +24,11 @@
     repetition:hse('Cómo reducir la frecuencia y repetición de movimientos','msd/uld/art/repetition.htm'),
     traffic:hse('Seguridad del transporte en el lugar de trabajo','workplacetransport/about.htm'),
     crossing:hse('Circulación de peatones y cruces seguros','workplacetransport/factsheets/pedestrians.htm'),
+    forkCheck:{title:'SRT · Resolución 960/2015, control del autoelevador al inicio del turno, anexo, arts. 6 y 16',url:'https://www.argentina.gob.ar/normativa/nacional/resoluci%C3%B3n-960-2015-246619/texto'},
+    forkTravel:osha('Autoelevadores, circulación, marcha atrás y giros','etools/powered-industrial-trucks/operating-forklift/traveling-maneuvering'),
+    forkPeople:osha('Autoelevadores y seguridad de los peatones','etools/powered-industrial-trucks/workplace/pedestrian-traffic'),
+    forkSpace:osha('Espacio para maniobras y pasillos despejados, norma 1910.176','laws-regs/regulations/standardnumber/1910/1910.176'),
+    forkLoad:osha('Estabilidad de la carga del autoelevador','etools/powered-industrial-trucks/operating-forklift/load-handling'),
     hot:hse('Uso seguro de equipos de trabajo, temperaturas extremas, pág. 42','pubns/priced/l22.pdf#page=42'),
     electric:hse('Seguridad de equipos e instalaciones eléctricas','electricity/introduction.htm'),
     isolation:hse('Prácticas seguras para trabajos eléctricos, aislamiento de circuitos','pubns/priced/hsg85.pdf#page=24'),
@@ -85,6 +90,47 @@
     function guards() {
       add('guard','Antes de usar la máquina, verificá que los resguardos estén en su lugar para impedir el acceso a partes móviles.');
       add('guard','Para evitar arranques inesperados, pedí que personal autorizado bloquee las fuentes de energía antes de limpiar o destrabar la máquina.');
+    }
+    function forklift() {
+      // Respetar las negaciones resueltas por el analizador, incluso si el relato
+      // menciona palabras como "retroceso" o "peatón" en otro contexto.
+      const reverse=p.reverse==null ? /\b(?:retroced\w*|retroceso|reversa|marcha atras)\b/.test(f) : p.reverse;
+      const target=p.forkTarget || (/\b(?:peaton\w*|atropell\w*)\b/.test(f)?'pedestrian':'generic');
+      if (reverse)
+        add('forkTravel','Al retroceder, mirá hacia atrás durante toda la maniobra para detectar personas u obstáculos en el recorrido.');
+      switch (target) {
+        case 'pedestrian':
+          add('forkPeople','Cedé el paso a los peatones y esperá a que despejen la zona para mover el autoelevador.');
+          add('forkPeople','Pedí barreras y cruces peatonales señalizados para separar a las personas del recorrido de los autoelevadores.');
+          break;
+        case 'wall':
+          add('forkTravel','Al girar junto a una pared, dejá espacio para que la parte trasera del autoelevador no la golpee.');
+          break;
+        case 'post':
+          add('forkTravel','En los giros, dejá espacio para que la parte trasera del autoelevador no golpee postes ni columnas.');
+          break;
+        case 'rack':
+          add('storage','Pedí protectores en la base de las estanterías para reducir el daño por golpes del autoelevador.');
+          break;
+        case 'pallet':
+          add('forkSpace','Mantené los pallets fuera de los pasillos para que el autoelevador tenga espacio de maniobra.');
+          break;
+        case 'truck':
+          add('forkSpace','Antes de acercarte al camión, comprobá que haya espacio para maniobrar sin golpearlo con el autoelevador.');
+          break;
+        case 'forklift':
+          add('forkTravel','Mantené distancia con otros autoelevadores y evitá sobrepasarlos en los cruces para reducir el riesgo de choque.');
+          break;
+      }
+      if (p.forkLoad==='beer')
+        add('forkLoad','Comprobá que la carga de bebidas esté estable y sujeta para evitar desplazamientos durante la maniobra.');
+      else if (p.forkLoad==='boxes')
+        add('forkLoad','Antes de trasladar las cajas, verificá que estén estables y sujetas para evitar que se desplacen.');
+      if (reverse)
+        add('forkCheck','Al iniciar el turno, comprobá que funcionen la luz y la alarma de retroceso para advertir a quienes circulan cerca.');
+      add('forkTravel','En los cruces con poca visibilidad, bajá la velocidad y tocá la bocina para avisar que te acercás.');
+      add('forkTravel','Adaptá la velocidad del autoelevador al espacio disponible para poder frenar a tiempo ante un obstáculo.');
+      add('forkCheck','Al iniciar el turno, revisá los frenos del autoelevador para detectar fallas antes de circular.');
     }
     function electricity() {
       if (/\b(?:cables?|enchufe\w*|alargue\w*|herramienta\w*|equipo\w*|tomacorriente\w*)\b/.test(f))
@@ -179,6 +225,10 @@
         }
         break;
       case 'vehicle':
+        if (p.forklift || (p.forklift==null && /\b(?:auto\s*elevador(?:es)?|monta\s*cargas?|clarke?)\b/.test(f))) {
+          forklift();
+          break;
+        }
         if (!/\b(?:autoelevador\w*|montacargas?|zorra\w*|transpalet\w*|peaton\w*|atropell\w*|deposito\w*|planta\w*|maniobra\w*)\b/.test(f) &&
             (setting==='street'||/\b(?:ruta\w*|avenida\w*|vial|conduc\w*|chofer\w*|transito)\b/.test(f))) {
           add('driving','Al conducir, mantené una distancia prudente con el vehículo de adelante para tener tiempo de reaccionar y frenar.');

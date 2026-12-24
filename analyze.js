@@ -22,7 +22,7 @@
     const role = '(?:trabajador(?:a)?|emplead[ao]|operari[ao]|operador(?:a)?|chofer|conductor(?:a)?|repartidor(?:a)?|colaborador(?:a)?|t[eé]cnic[ao]|ayudante|compañer[oa])';
     const skip = /^(?:al|el|la|un|una|de|del|en|por|con|a|y|para|sobre|se|me|sin|su|lo|durante|mientras|cuando|tras|luego|antes|despues|resulto|hubo|fue|estaba|sufrio|cayo|iba|ayer|hoy|no|recursos|accidente|incidente|caida|golpe|quemadura|resbalon|corte|tropiezo|atrapamiento|descripcion|area|sector|personal|lugar|tarea|operario|operaria|trabajadora?|emplead[ao]|operador|conductor|chofer)\b/;
     const givenName = /^(?:adrian|alberto|alejandr[ao]|ana|andrea|andres|angel|antonio|beatriz|bruno|camila|carlos|cecilia|claudi[oa]|cristian|cristina|daniel[ao]?|david|diego|eduardo|elena|esteban|fabian|federico|fernand[oa]|francisco|gabriel[ao]?|gonzalo|guillermo|gustavo|hector|hugo|ignacio|javier|jesica|jorge|jose|juan[ao]?|julian[ao]?|juli[oa]|laura|lucas|lucia|luis[ao]?|manuel[ao]?|marcel[oa]|marcos|maria|mario|martin[ao]?|mateo|matias|miguel|monica|nicolas|pablo|patrici[ao]|pedro|ramon|raul|ricardo|roberto|rodrigo|rosa|santiago|sebastian|sergio|silvia|sofia|tomas|valeria|victor)$/;
-    const looksLikeName = n => !fold(n).split(/\s+/).some(w => skip.test(w) && !/^(de|la|del)$/.test(w)) && !skip.test(fold(n));
+    const looksLikeName = n => fold(n).search(forks)<0 && !fold(n).split(/\s+/).some(w => skip.test(w) && !/^(de|la|del)$/.test(w)) && !skip.test(fold(n));
     const titled = new RegExp('(?:[Ee]l |[Ll]a )?(?:[Ss]r[a]?\\.?|[Ss]eñor[a]?) ' + fullName + '\\b', 'g');
     s = s.replace(titled, 'Una persona');
     const withRole = new RegExp('(' + role + ') (' + fullName + ')(?=\\s|,|\\.|$)', 'g');
@@ -272,9 +272,161 @@
     };
   }
 
-  window.analyzeIncident = function analyzeIncident(text,area) {
-    const s=clean(text), f=fold(s), hit=findIncident(f);
-    const setting=environment(f,area);
-    return {kind:hit.kind,props:details(f,hit),setting,...script(s,hit)};
+  // Identify the vehicle separately from the impact. A forklift can also be
+  // incidental to a fall, a cut or an electrical fault.
+  const forks=/\b(?:auto[ -]?(?:elevador(?:as?|es)?|elevadore|elevdor|elevadorr|levador(?:es)?)|monta[ -]?cargas?|clar(?:ck?|k)e?s?|carretillas? (?:elevadoras?|de horquillas?)|gruas? horquillas?|elevador(?:es)? (?:a |de )?(?:horquillas?|pal+ets?|paletas?)|fork[ -]?lifts?)\b/g;
+  const collision=/\b(?:choques?|choc(?:a|an|o|aba|aron|amos|ando|ar|arse|ad[oa]s?)|choqueamos|colision\w*|impact(?:a|an|o|aron|os|ar|ando|ad[oa]s?)|golpe(?:s|a|o|an|aron|ando|ad[oa]s?)?|atropell\w*|arroll\w*|embist\w*|embest\w*|se dio contra|se llevo (?:(?:por )?delante|puest[oa])|se estrello|se incrusto|rozo)\b/g;
+  const forkObjects = [
+    ['forklift',/\b(?:fork|otro (?:equipo|vehiculo igual|igual))\b/],
+    ['rack',/\b(?:racks?|racs?|estanterias?|estantes?|estanteros?|anaqueles?|gondolas?|estibas?|estructuras? de almacenamiento)\b/],
+    ['wall',/\b(?:pared(?:es)?|muros?|paredon(?:es)?|tabiques?|porton(?:es)?|tapias?|medianeras?)\b/],
+    ['post',/\b(?:postes?|pilar(?:es)?|columnas?|parantes?|bolardos?|puntal(?:es)?|pilotes?)\b(?! vertebral)/],
+    ['truck',/\b(?:camion(?:es)?|acoplados?|semirremolques?|trailers?|camionetas?|furgon(?:es)?)\b/],
+    ['pallet',/\b(?:pal+ets?|pales?|paletas?|tarimas?)\b/],
+    ['pedestrian',/\b(?:peaton(?:es|as?)?|personas?|operari[oa]s?|trabajador(?:a|es|as)?|emplead[oa]s?|companer[oa]s?|colaborador(?:a|es|as)?|hombres?|mujer(?:es)?|transeuntes?|visitantes?|ayudantes?|repartidor(?:es|a)?|operador(?:a|es|as)?|conductor(?:a|es|as)?|chofer(?:es)?)\b/]
+  ];
+  const forkClosing='El relato no detalla las consecuencias del choque.';
+  const forkAction='Durante la maniobra se produce un choque. El punto de impacto es ilustrativo.';
+  const markForks=s=>s.replace(forks,'fork');
+  function excludedCollision(s,i) {
+    const prior=s.slice(Math.max(0,i-65),i);
+    if (/\bno (?:pudo|consiguio|logro|llego a) evitar (?:un |una |el |la )?$/.test(prior)) return false;
+    return negated(s,i)||/\b(?:casi|por poco|evito|evitar|evitando|sin|riesgo de|no llego a|no se produjo|no se registro|no hubo|para no|posible|prevenir|peligro de|a punto de|sin llegar a|estuvo por) (?:el |la |un |una |que |se ){0,3}$/.test(prior);
+  }
+  function forkliftTarget(before,after,verb) {
+    // Give precedence to the object of the collision over the driver, the
+    // load on the forks and other objects mentioned in the description.
+    const left=markForks(before).replace(/^.*[.;!?\n]/,'').trim();
+    const right=markForks(after).split(/[.;!?\n]/)[0].trim();
+    const windowText=left+' '+verb+' '+right;
+    const both=/\b(?:dos|2|ambos|varios|tres|3|los) fork\b|\bentre fork\b(?! (?:y|con) )|\bfork\b[^.;]{0,70}\b(?:y|con|contra|vs|versus) (?:un |el |otro |segundo )?fork\b/.test(windowText);
+    if (both || /\bfork\b/.test(windowText)&&/\b(?:con|contra|a) (?:un )?otr[oa](?: igual)?(?:$|,| (?:en|al|durante|que|del|de|sin)\b)/.test(right)) return 'forklift';
+    const object=(part,passive=false)=>{
+      const peopleExcluded=/\b(?:sin (?:heridos|lesionados|contacto|golpear|alcanzar|tocar)|sin que|no (?:hubo|impacto)|ningun|cerca de|delante de|al lado de|junto a|evit\w*|casi|presencia de|sin involucrar|mientras|donde|al intentar|al tratar|esquivar|para no)\b/;
+      const cut=part.split(peopleExcluded)[0].split(/,| (?:porque|luego|mientras|cuando|durante|al pasar|antes de|despues de) /)[0];
+      let best='generic', at=Infinity;
+      for(const [key,rx] of forkObjects) {
+        const m=cut.match(rx);
+        if(!m||m.index>=at)continue;
+        const start=cut.slice(0,m.index);
+        if (key==='pedestrian') {
+          if (/\b(?:a cargo de|conducido por|operado por|manejado por|operaba|conducia|conduciendo|lo vio)\b/.test(start)) continue;
+          if (!passive && !/(?:^|\b(?:a|al|con|contra|sobre|versus|vs) )(?:un |una |el |la |las |los |otro |otra |dos |tres |varios |varias )?$/.test(start) &&
+              !(/^(?:choque|colision|impacto|golpe)$/.test(verb)&&/\bfork y (?:un |una |el |la )?$/.test(start))) continue;
+          if (/\b(?:aviso|informo|llamo|detuvo|ayudo|intervino|observo|vio|evito|se aparto)\b/.test(cut.slice(m.index+m[0].length,m.index+m[0].length+18))) continue;
+        }
+        if (key==='pallet' && /\b(?:cargad[oa]|transport\w*|llev\w*|traslad\w*|moviendo|alzando|levant\w*|bajando|apilando|al salir con|al entrar con|al ingresar con|sin)\b/.test(start)) continue;
+        if (key==='forklift' && !/\bfork\b/.test(left+' '+part.slice(0,m.index))) continue;
+        if (key==='post'&&/\b(?:lesion|dolor|fractura) (?:en (?:la )?|de )$/.test(start)) continue;
+        at=m.index;best=key;
+      }
+      return best;
+    };
+    const against=right.match(/(?:^| )(?:contra|versus|vs|frente a) (.+)$/);
+    if(against&&!/\b(?:evit\w*|casi|sin golpear|para no)\b/.test(right.slice(0,against.index))) {
+      const target=object(against[1]);
+      if(target!=='generic')return target;
+    }
+    const direct=object(right);
+    if(direct!=='generic')return direct;
+    // Passive wording, e.g. "Una operaria fue golpeada por un Clark".
+    if (/\bfork\b/.test(right)&&!/\bfork\b/.test(left)&&
+        (/^(?:(?:por|con|contra) )?(?:el |un |una |la )?fork\b/.test(right)||/\bentre\b/.test(right))) {
+      const subject=left.split(/,| cuando | mientras /).pop();
+      if (!/\b(?:conducia|operaba|manejaba|conductor de|operador de|chofer de|zorra|transpaleta)\b/.test(subject)) {
+        const t=object(subject,true);
+        if (t==='pedestrian'&&!/\b(?:peaton\w*|cruz\w*|camin\w*|a pie|fue|fueron|resulto|quedo)\b/.test(subject)&&!/^(?:atropell|embist|arroll)/.test(verb)) return 'generic';
+        if(t!=='generic')return t;
+      }
+    }
+    if (/\b(?:me|nos|te)\s*$/.test(left) && /^(?:atropell|arroll|embist|golpe|impact)/.test(verb)) return 'pedestrian';
+    if (/\b(?:la|lo|los|las)$/.test(left) && /^(?:atropell|arroll|embist)/.test(verb) &&
+        forkObjects.some(([key,rx])=>key==='pedestrian'&&rx.test(before))) return 'pedestrian';
+    return 'generic';
+  }
+  function forkliftIncident(f,primary) {
+    if (f.search(forks)<0) return null;
+    for (const m of f.matchAll(collision)) {
+      const i=m.index, end=i+m[0].length, verb=m[0];
+      const before=f.slice(0,i), after=f.slice(end);
+      const prev=before.slice(-160), next=after.slice(0,135);
+      if ((prev+' '+next.split(/[.;!?\n]/)[0]).search(forks)<0) continue;
+      if (excludedCollision(f,i)) continue;
+      if (/^ (?:electric\w*|termico|anafilactico|emocional|de calor|de corriente|de tension|de frio|de energia)\b/.test(next)) continue;
+      if (primary.i>=0&&primary.i<i&&primary.kind!=='vehicle' && !(primary.kind==='other'&&/\b(?:al |tras |por )$/.test(prev))) continue;
+      if (/^(?:golpe|impact)/.test(verb) && (
+        /\b(?:se|me|nos) $/.test(prev)&&!/^ (?:contra|con|por) /.test(next) ||
+        /^ (?:en |de )?(?:el |la |los |las |su )?(?:cabeza|mano|dedo|rodilla|brazo|hombro|pierna|espalda|pie)\b/.test(next)&&!/\bfork\s+(?:le |lo |la |me )?$/.test(markForks(prev)) ||
+        /\b(?:carga|caja|cajon|pieza|objeto|pal+et|paleta|herramienta) (?:le |lo |la )?$/.test(prev) ||
+        /\b(?:de|sin) $/.test(prev)&&!/^\s+(?:de |del |con |contra )/.test(next)
+      )) continue;
+      if (/\b(?:al bajar|al descender|al subir|al salir|bajando|descendiendo|subiendo|salia|bajaba|subia|descendia) (?:del?|de un|al|a un) (?:fork)\b/.test(markForks(prev+' '+next)) &&
+          !/\bfork (?:choc|colision|impact|atropell)/.test(markForks(f))) continue;
+      const target=forkliftTarget(before,after,verb);
+      const reverse=Array.from(f.matchAll(/\b(?:marcha (?:hacia )?atras|en reversa|de reversa|retroces[oa]|retroced\w*|(?:iba|circul\w*|maniobr\w*|march\w*|movi\w*|yendo|avanz\w*) hacia atras|recul\w*|de culata)\b/g))
+        .some(t=>!/\b(?:no|sin|nunca|evito)(?: (?:iba|fue|ir|en|la|hacer|usar|dar|puso|poder|se|estaba|maniobra de)){0,4} $/.test(f.slice(Math.max(0,t.index-44),t.index)));
+      const empty=/\b(?:sin (?:llevar |transportar |una |ninguna )?(?:carga|cargar|mercaderia|materiales?|productos?|pal+ets?|paletas?|cajas?)|en vacio|(?:horquillas?|unas?) vacias?|(?:no|ni) (?:llevaba|transportaba|tenia) (?:ninguna )?carga)\b/.test(f) ||
+        /\bfork (?:estaba |iba |circulaba |venia |totalmente |se encontraba |marchaba )?(?:vaci[oa]|descargad[oa])\b/.test(markForks(f));
+      const boxes=/\b(?:cajas?|cajon(?:es)?|bultos?|paquetes?|carton(?:es)?|mercaderia envasada)\b/.test(f)&&!/\b(?:cervezas?|birras?|porrones?|barriles? de cerveza)\b/.test(f);
+      return {kind:'vehicle',tag:'forklift',i,end,target,reverse,load:empty?'empty':boxes?'boxes':'beer'};
+    }
+    return null;
+  }
+  function forkliftScript(s,hit) {
+    const lines=sentences(s);
+    let n=0, start=0;
+    for(let i=0,from=0;i<lines.length;i++){
+      const idx=s.indexOf(lines[i],from);
+      if(idx>hit.i)break;
+      n=i;start=idx;from=idx+lines[i].length;
+    }
+    let scene=lines[n]||s, effect='';
+    const result=fold(scene).slice(hit.end-start).match(/(?:, *| +)(?:y |pero )?(?=(?:sin (?:personas |que |herid|lesion|danos|consecuencias|dejar |provocar )|nadie |no (?:se |hubo |result|sufri|hay )|(?:el |la |una? )?(?:operari[oa]|trabajador[a]?|conductor[a]?|peaton|carga|chofer) (?:result|sufr|qued|se |cay|avis|inform|notific|detuvo|llamo)|(?:se |le )?(?:produj|lesion|registr|fractur|lastim|derrumb|derram|dan|rompi|cay|desprend|volc|desplom|detuv|inform|dio aviso|notific|aisl|redujo|detuvo)|resulto |sufrio |quedo |hubo |fue atendid|fue trasladad|solo (?:hubo|se )|el incidente ))/);
+    if(result){
+      const j=hit.end-start+result.index;
+      effect=trim(scene.slice(j+result[0].length));
+      scene=trim(scene.slice(0,j));
+    }
+    let [task,event]=divideTask(scene,hit.i-start,n>0);
+    if(!event||/^(?:contra |con |del? |en |por |[a-z]+(?:ando|iendo) )/i.test(event)||/^en /i.test(task)&&!taskVerb.test(fold(task))){task='';event=scene}
+    const prev=[...lines.slice(0,n),task].filter(Boolean).join(' ');
+    const next=[effect,...lines.slice(n+1)].filter(Boolean).join(' ');
+    const cargo=hit.load==='empty'?'sin carga':hit.load==='boxes'?'con cajas':'con una paleta de cerveza';
+    let intro=hit.reverse?'En esta recreación, un autoelevador circula marcha atrás '+cargo+'.':
+      hit.load==='beer'?'En esta recreación, un autoelevador traslada una paleta de cerveza.':'En esta recreación, un autoelevador avanza '+cargo+'.';
+    if (/\b(?:estacionad\w*|detenid\w*|parad\w*|inmovil\w*)\b/.test(fold(scene)))
+      intro='Esta recreación muestra la posición del autoelevador antes del choque.';
+    const canonical=markForks(fold(event)).replace(/[.!?]$/,'').trim();
+    if (/^(?:choque|impacto|colision|golpe) (?:de |del |con |contra |en )?(?:el |un |una |la )?fork$/.test(canonical) ||
+        /^(?:choco|choca|colisiono|colisiona|impacto)$/.test(canonical) ||
+        /^(?:el |un |una |la )?fork (?:choco|choca|impacto|colisiono|colisiona)$/.test(canonical))
+      event=forkAction;
+    else if (!/^impactó /i.test(event)&&/^(?:choque|impacto|golpe|colision) (?:de |del |con |entre |contra |en |frontal |lateral |trasero )/.test(canonical))
+      event=(canonical.startsWith('colision')?'Se registra una ':'Se registra un ')+event[0].toLowerCase()+event.slice(1);
+    if (hit.target==='generic' && event!==forkAction && /^(?:choque|colision|impacto) (?:de |del |con )/.test(canonical)) {
+      event=caption(event,'')+' El punto de impacto es ilustrativo.';
+    }
+    return {before:caption(prev,intro,!!task&&startsWithTask.test(fold(task))),event:caption(event,forkAction),after:caption(next,forkClosing)};
+  }
+
+  window.analyzeIncident = function analyzeIncident(text,area,options={}) {
+    const s=clean(text), f=fold(s), primary=findIncident(f);
+    // A reported near miss must not fall through to the vehicle–person animation.
+    if (primary.kind==='vehicle'&&primary.i>=0&&f.search(forks)>=0&&excludedCollision(f,primary.i))
+      primary.kind='other';
+    const liftHit=forkliftIncident(f,primary), hit=liftHit||primary;
+    if (liftHit && options) {
+      if (['beer','empty','boxes'].includes(options.forkLoad)) liftHit.load=options.forkLoad;
+      if (['yes','no'].includes(options.reverse)) liftHit.reverse=options.reverse==='yes';
+    }
+    const place=liftHit?f.replace(/\b(?:camion(?:es)?|camionetas?|pal+ets?|pales?)\b/g,' '):f;
+    const setting=environment(place,area);
+    const props={...details(f,hit),forklift:!!liftHit,forkTarget:liftHit?.target||'generic',reverse:!!liftHit?.reverse,forkLoad:liftHit?.load||'beer'};
+    if (liftHit&&props.body) {
+      const bodyText=f.replace(/\b(?:contra |con |colisiono |choco |golpeo |impacto )(?:la |una )?columna\b(?! vertebral)/g,t=>' '.repeat(t.length));
+      props.body=bodyPart(bodyText,hit.i,false);
+      if (props.body&&/\b(?:columna|frente|mano)\b/.test(f) && !/\b(?:lesion\w*|sufr\w*|lastim\w*|herid\w*|dolor\w*|fractur\w*|se golpe\w*)\b/.test(f)) props.body='';
+    }
+    return {kind:hit.kind,props,setting,...(liftHit?forkliftScript(s,hit):script(s,hit))};
   };
 })();

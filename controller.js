@@ -3,13 +3,28 @@
 const $=id=>document.getElementById(id);
 const ctx=$('screen').getContext('2d',{alpha:false});
 const names={slip:'Resbalón y caída',trip:'Tropiezo y caída',fall:'Caída al mismo nivel',height:'Caída de altura',impact:'Golpe por un objeto',cut:'Corte',pinch:'Atrapamiento',strain:'Sobreesfuerzo',vehicle:'Incidente con vehículo',burn:'Quemadura',electric:'Contacto eléctrico',exposure:'Exposición a sustancias',other:'Otro · Escena general'};
+names.forklift='Choque de autoelevador';
 const kinds=Object.keys(names);
+const targets={generic:'Obstáculo ilustrativo',rack:'Estantería',post:'Columna o poste',wall:'Pared',truck:'Camión',forklift:'Otro autoelevador',pallet:'Paleta de mercadería',pedestrian:'Peatón'};
+const forkLoads={beer:'Paleta de cerveza',boxes:'Paleta de cajas',empty:'Sin carga'};
+const directions={no:'Hacia adelante',yes:'Marcha atrás'};
+const forkOptions={forkTarget:targets,forkLoad:forkLoads,reverse:directions};
 const places={street:'Comercio y reparto',depot:'Depósito',factory:'Planta industrial',office:'Oficina',outdoor:'Exterior'};
 const bodies={'':'Sin indicador',hombro:'Hombro',mano:'Mano',brazo:'Brazo',pierna:'Pierna',pie:'Pie',cabeza:'Cabeza',espalda:'Espalda',rodilla:'Rodilla',ojo:'Ojo'};
 const loadNames={none:'Sin carga',boxes:'Caja de cartón',crates:'Cajones de plástico'};
 const story=['before','event','after'], titles=['Actividad previa','Incidente','Consecuencia'];
 const limits={description:4000,area:40,classification:20,date:10,time:5,notes:2000,measures:2000};
-const example={
+const example=new URLSearchParams(location.search).get("ejemplo")==="autoelevador"?{
+  "title": "Choque de autoelevador",
+  "description": "choque de autoelevador",
+  "area": "",
+  "classification": "",
+  "date": "",
+  "time": "",
+  "approx": false,
+  "notes": "",
+  "measures": ""
+}:{
   "title": "Tropiezo en el depósito",
   "description": "Un operario recorría el depósito para revisar el inventario. Tropezó con un cable que cruzaba el pasillo y cayó hacia adelante. Se golpeó una rodilla.",
   "area": "Depósito",
@@ -23,7 +38,7 @@ const example={
 const defaultPrevention=()=>({enabled:true,changes:[]});
 let proposed={items:[],sources:{}};
 const defaultVoice=()=>({enabled:true,name:narrator.names[0]||'',rate:0,volume:100,recordings:{}});
-const defaults=()=>({voice:defaultVoice(),title:'',kind:'auto',setting:'auto',body:'auto',load:'auto',truck:'auto',wet:'auto',recover:'auto',cable:'auto',pace:1,approx:false,script:{},photos:{},...Object.fromEntries(Object.keys(limits).map(x=>[x,'']))});
+const defaults=()=>({voice:defaultVoice(),title:'',kind:'auto',setting:'auto',body:'auto',load:'auto',truck:'auto',wet:'auto',recover:'auto',cable:'auto',forkTarget:'auto',forkLoad:'auto',reverse:'auto',pace:1,approx:false,script:{},photos:{},...Object.fromEntries(Object.keys(limits).map(x=>[x,'']))});
 let track=null, preparing=null;
 let project, images={}, movie, current, analysis, isExample=false, dirty=false, busy=false, activeTab='incident', selectedImage='', closeHook=null;
 let playing=false, speed=1, start=0, pos=0, raf=0, refreshId=0, toastTimer;
@@ -82,7 +97,7 @@ $('editScript').onclick=()=>{
   if(innerWidth<=870)document.querySelector('.panel').scrollIntoView({behavior:'smooth'});
 };
 function autoTitle(){
-  const name=current.props.recover&&['trip','slip'].includes(current.kind)?names[current.kind].split(' y ')[0]:names[current.kind];
+  const name=current.props.forklift?names.forklift:current.props.recover&&['trip','slip'].includes(current.kind)?names[current.kind].split(' y ')[0]:names[current.kind];
   return !project.description.trim()?'Nuevo proyecto':(current.kind==='other'?'Incidente':name)+(project.area.trim()?' en '+project.area.trim().toLocaleLowerCase('es'):'');
 }
 function setTitle(){
@@ -191,9 +206,17 @@ function writeScript(){
 $('resetScript').onclick=()=>modal('Restablecer guion','<p>Se reemplazarán tus subtítulos por los textos obtenidos del relato. Se conservarán las fotos.</p>',[['Cancelar','outline'],['Restablecer','dark',()=>{project.script={};touch();refresh();closeModal()}]]);
 function model(){
   analysis=analyzeIncident(project.description,project.area);
-  const kind=project.kind==='auto'?analysis.kind:project.kind;
+  const kind=project.kind==='auto'?analysis.kind:project.kind==='forklift'?'vehicle':project.kind;
   const setting=project.setting==='auto'?analysis.setting:project.setting;
   const props={...analysis.props};
+  props.forklift=kind==='vehicle'&&(project.kind==='forklift'||analysis.props.forklift);
+  let narrative=analysis;
+  if(props.forklift){
+    if(project.reverse!=='auto')props.reverse=project.reverse==='yes';
+    for(const key of ['forkTarget','forkLoad'])if(project[key]!=='auto')props[key]=project[key];
+    if(analysis.props.forklift&&(project.forkLoad!=='auto'||project.reverse!=='auto'))
+      narrative=analyzeIncident(project.description,project.area,project);
+  }
   if(project.body!=='auto')props.body=project.body;
   if(project.load!=='auto'){props.crates=project.load==='crates';props.boxes=project.load==='boxes'}
   for(const key of ['truck','wet','recover','cable'])if(project[key]!=='auto')props[key]=project[key]==='yes';
@@ -201,7 +224,7 @@ function model(){
   const automatic=selectedIdeas();
   const allMeasures=[...new Set(automatic.concat(project.measures.split('\n')).map(x=>x.trim()).filter(Boolean))];
   return {kind,setting,props,area:project.area.trim(),classification:project.classification.trim(),date:project.date,time:project.time,approx:project.approx,
-    before:analysis.before,event:analysis.event,after:analysis.after,...project.script,
+    before:narrative.before,event:narrative.event,after:narrative.after,...project.script,
     actions:project.notes.trim(),measures:allMeasures.join('\n'),suggested:automatic.length,pace:project.pace,images};
 }
 function queue(id){
@@ -215,15 +238,16 @@ function refresh(show){
   $('counter').textContent=project.description.length+' / 4000';
   const detected=analysis.kind!=='other'&&enabled;
   const kindNames=current.props.recover?{...names,slip:'Resbalón sin caída',trip:'Tropiezo sin caída'}:names;
-  const autoLabel=project.kind==='auto'?(detected?kindNames[analysis.kind]:enabled?'Otro · Escena general':'Detectar automáticamente'):'Detectar automáticamente';
+  const autoLabel=project.kind==='auto'?(detected?kindNames[analysis.props.forklift?'forklift':analysis.kind]:enabled?'Otro · Escena general':'Detectar automáticamente'):'Detectar automáticamente';
   $('kind').innerHTML=optionList({auto:autoLabel,...kindNames},project.kind);
   if(project.kind==='auto'&&enabled)$('kind').options[0].textContent='Automático · '+autoLabel;
   $('detected').hidden=!detected||project.kind!=='auto';
   $('resetExample').hidden=enabled;
   $('empty').hidden=enabled;
-  $('notice').hidden=!enabled||current.kind!=='other';
-  $('notice').textContent='La escena general mantiene el relato sin simular un mecanismo específico. Podés elegir otro tipo o agregar fotos en Guion.';
-  $('screen').setAttribute('aria-label',enabled?'Recreación ilustrativa de '+kindNames[current.kind].toLowerCase():'Sin descripción');
+  const illustration=current.props.forklift&&current.props.forkTarget==='generic';
+  $('notice').hidden=!enabled||(current.kind!=='other'&&!illustration);
+  $('notice').textContent=illustration?'El obstáculo es ilustrativo. En «Ajustar escena» podés elegir contra qué chocó el autoelevador, la carga y el sentido de marcha.':'La escena general mantiene el relato sin simular un mecanismo específico. Podés elegir otro tipo o agregar fotos en Guion.';
+  $('screen').setAttribute('aria-label',enabled?'Recreación ilustrativa de '+kindNames[current.props.forklift?'forklift':current.kind].toLowerCase():'Sin descripción');
   for(const id of ['export','play','restart','speed','seek','screenPlay','full','editScript'])$(id).disabled=!enabled;
   $('length').textContent=enabled?timecode(movie.duration,true):'00:00';
   $('seek').max=movie.duration;
@@ -498,25 +522,30 @@ $('tune').onclick=()=>{
   const load=data.crates?'crates':data.boxes?'boxes':'none';
   const allowsLoad=['slip','fall','trip','other','impact'].includes(current.kind);
   const field=(id,label,dict)=>tuneField(id,label,dict,String(project[id]));
+  const forklift=current.props.forklift;
   modal('Ajustar escena',
     '<p class="hint">La animación es ilustrativa. Revisá si los objetos, la postura y el movimiento coinciden con el relato.</p>'+
     field('setting','Lugar',suggested(places,analysis.setting))+
+    (forklift?field('forkTarget','¿Contra qué chocó?',suggested(targets,data.forkTarget))+
+      field('forkLoad','Carga del autoelevador',suggested(forkLoads,data.forkLoad))+
+      field('reverse','Sentido de marcha',suggested(directions,data.reverse?'yes':'no'))+
+      '<p class="hint">Estos ajustes cambian la ilustración. Revisá el texto del relato en Guion para que coincida con la escena.</p>':'')+
     (allowsLoad?field('load','Carga',suggested(loadNames,load)):'')+
     (['slip','trip'].includes(current.kind)?field('recover','Desenlace',suggested(balance,data.recover?'yes':'no')):'')+
     (current.kind==='trip'?field('cable','Obstáculo',suggested(obstacle,data.cable?'yes':'no')):'')+
-    field('body','Zona del cuerpo señalada',suggested(bodies,data.body))+
+    (forklift?'':field('body','Zona del cuerpo señalada',suggested(bodies,data.body))+
     '<div class="cols">'+field('truck','Camión',suggested(yesNo,data.truck?'yes':'no'))+
-    (current.kind!=='fall'?field('wet','Piso mojado',suggested(yesNo,data.wet?'yes':'no')):'')+'</div>'+
+    (current.kind!=='fall'?field('wet','Piso mojado',suggested(yesNo,data.wet?'yes':'no')):'')+'</div>')+
     field('pace','Duración de las escenas',{'0.8':'Breve','1':'Normal','1.25':'Extendida','1.5':'Pausada'})+
     '<label class="check"><input type="checkbox" id="opt-approx" '+(project.approx?'checked':'')+'>Marcar la hora como aproximada</label>',
     [['Cancelar','outline'],['Aplicar cambios','dark',()=>{
-      for(const k of ['setting','load','body','truck','wet','recover','cable','pace'])if($('opt-'+k))project[k]=k==='pace'?Number($('opt-'+k).value):$('opt-'+k).value;
+      for(const k of ['setting','load','body','truck','wet','recover','cable','pace',...Object.keys(forkOptions)])if($('opt-'+k))project[k]=k==='pace'?Number($('opt-'+k).value):$('opt-'+k).value;
       project.approx=$('opt-approx').checked;touch();closeModal();refresh();
     }]]);
 };
 $('helpBtn').onclick=()=>modal('Cómo usar Recrea',
   '<p><strong>1. Empezá con Nuevo.</strong> Describí la actividad, el hecho y la consecuencia. Los otros datos son opcionales. Evitá incluir nombres y datos sensibles.</p>'+
-  '<p><strong>2. Revisá la recreación.</strong> La app usa palabras del relato para elegir una de 13 animaciones ilustrativas. Podés cambiar el tipo y ajustar el lugar, la carga o la zona señalada. Para otros casos, elegí la escena general o usá fotos propias en Guion.</p>'+
+  '<p><strong>2. Revisá la recreación.</strong> La app usa palabras del relato para elegir una de 14 animaciones ilustrativas. Podés ajustar el lugar, la carga o la zona señalada. Para un choque de autoelevador, indicá contra qué chocó y si circulaba marcha atrás. Para otros casos, elegí la escena general o usá fotos propias en Guion.</p>'+
   '<p><strong>3. Revisá las medidas.</strong> En Acciones, editá o desmarcá las sugerencias y agregá las medidas de tu organización. Ver fuentes muestra las guías que se usaron. Validá las propuestas con Seguridad e Higiene.</p>'+
   '<p><strong>4. Elegí la narración.</strong> La voz neuronal de Piper lee el relato y explica las medidas al final. Podés ajustar el ritmo, el volumen y usar tus propias grabaciones. El altavoz solo silencia la vista previa.</p>'+
   '<p><strong>5. Guardá tu trabajo.</strong> Exportar video incluye la narración si está activada. Guardar proyecto conserva los textos, las fotos, los ajustes y las grabaciones importadas. Volvé a cargarlo con Abrir.</p>'+
@@ -584,6 +613,11 @@ function validate(o){
     if(!['auto',...allowed].includes(raw[key]))throw Error();data[key]=raw[key];
   }
   if(![.8,1,1.25,1.5].includes(raw.pace))throw Error();data.pace=raw.pace;
+  for(const [key,dict] of Object.entries(forkOptions)){
+    if(raw[key]===undefined)continue;
+    if(!['auto',...Object.keys(dict)].includes(raw[key]))throw Error();
+    data[key]=raw[key];
+  }
   for(const id of story){
     if(raw.script?.[id]!==undefined)data.script[id]=string(raw.script[id],5000);
     if(raw.photos?.[id]){

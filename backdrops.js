@@ -189,7 +189,7 @@ window.illustrate = function(c, setting, props, kind) {
         for(let i=0;i<3;i++){r(edge+i*171,0,18,487,'#335571');r(edge+4+i*171,0,5,487,'#4a758f')}
       }
     }
-    if(!factory)pallet(28,522,.93);
+    if(!factory&&!(kind==='vehicle'&&props.forklift))pallet(28,522,.93);
   }
   function office(){
     r(0,0,1280,484,'#eee8db');
@@ -222,5 +222,8 @@ window.illustrate = function(c, setting, props, kind) {
       r(0,450,1280,14,'#93b48a');
     }
   }
-  if(props.truck)truck();
+  if(kind==='vehicle'&&props.forklift){
+    r(0,0,1280,505,'#eef7ff42');
+    if(props.forkTarget==='truck')paste(114,27,1,truck);
+  }else if(props.truck)truck();
 };

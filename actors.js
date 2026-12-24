@@ -80,12 +80,13 @@
       line('#955509',1.8,-34,-5,42,-8);
     })
   }
-  function trunk(x,y,a,lean,blink,react){
+  function trunk(x,y,a,lean,blink,react,lookBack=false){
     group(x,y,a,()=>{
       path('M-32 -7 Q-33 -52 -39 -87 Q-39 -109 -20 -118 L3 -124 L21 -114 L32 -99 L33 -37 L30 -7Z',navy,dark,2);
       path('M-11 -142 L16 -136 L14 -117 L24 -110 L0 -94 L-20 -113 L-12 -120Z','#E79563','#985438',1);
       path('M-10 -133 L17 -117 L8 -108 L-13 -121Z','#B85E42');
-      head(7,-143,lean,blink,react);
+      if(lookBack)group(1,-143,0,()=>head(0,0,lean,blink,react),-1,1);
+      else head(7,-143,lean,blink,react);
       path('M-23 -112 L-16 -124 L14 -113 L15 -104 L24 -110 L28 -93 L0 -87Z','#243F5A',dark,1.5);
       path('M-25 -114 L-12 -117 L13 -106 L25 -96 L24 -110 Q34 -102 36 -71 L31 -40 L35 -9 L32 -4 L-35 -4 L-39 -12 L-36 -40 L-43 -90 Q-43 -105 -25 -114Z',grad(35,-83,-35,-49,'#FF9824','#F36117'),'#A34724',1.8);
       path('M-36 -96 Q-41 -58 -17 -54 L-4 -55 L-18 -16 L-38 -13 L-35 -43Z','#D94813');
@@ -377,10 +378,259 @@
     const a=spin*(.95*t+.05*ease(rest)),y=lerp(from,toY,t)-4*lift*t*(1-t)-sin(rest*P)*22;
     return [min(y,floor-(58*abs(sin(a))+31*abs(cos(a)))*w),a];
   }
+  // Clark de perfil. El punto (0,0) está debajo del contrapeso.
+  // Las ruedas giran según el recorrido del eje. Las uñas y la carga
+  // comparten una transformación para que el pallet apoye siempre en ellas.
+  function machineText(str,x,y,size,fill,flip=false) {
+    group(x,y,0,()=>{
+      c.font='800 '+size+'px "Segoe UI",sans-serif';
+      c.textAlign='center';c.textBaseline='middle';c.fillStyle=fill;c.fillText(str,0,0);
+    },flip?-1:1,1);
+  }
+  function warehouseWheel(x,r,d) {
+    group(x,-r,d/r,()=>{
+      wheel(0,0,r);
+      for(let i=0;i<22;i++)group(0,0,P*i/11,()=>{
+        line('#334a5b',3,-2,-r+3,1,-r+7);
+      });
+      oval(0,0,r*.49,r*.49,'#93acb8',navy,1.5);
+      for(let j=0;j<6;j++){
+        const a=j*P/3;
+        oval(r*.345*cos(a),r*.345*sin(a),3.8,3.8,navy,'#c6d5db',1);
+      }
+      oval(0,0,r*.2,r*.2,navy,'#bfd4dc',3);
+    });
+  }
+  function dockPallet(load,flip) {
+    // Cajones retornables con botellas de vidrio y listones de madera.
+    rect(0,-31,200,30,'#744422',2,dark,2);
+    for(const y of [-30,-7])rect(0,y,200,7,'#e4a762',1,'#865126',1.5);
+    for(const x of [0,88,176]){
+      rect(x,-23,24,16,'#c68a51',1);
+      oval(x+5,-17,1.5,1.5,'#744422');
+      oval(x+19,-17,1.5,1.5,'#744422');
+    }
+    for(let tier=0;tier<2;tier++)for(let side=0;side<2;side++){
+      group(1+side*100,-32-tier*83,0,()=>{
+        if(load==='boxes'){
+          rect(0,-82,98,82,grad(0,-80,0,0,'#f0bf79','#bd7d44'),3,'#865026',2);
+          rect(40,-82,18,82,'#ffe6ac93');rect(7,-33,25,22,'#fff3ca',2);
+          for(let i=0;i<5;i++)rect(10+i*4,-28,2,12,navy);
+          return;
+        }
+        rect(0,-57,98,52,'#072946',3,navy,2);
+        for(let i=0;i<5;i++)group(11+i*19,0,0,()=>{
+          path('M-4 -78 L4 -78 L5 -63 Q9 -59 9 -54 L9 -9 L-9 -9 L-9 -54 Q-9 -60 -4 -64 Z',
+               grad(-9,0,9,0,'#9c521a','#3e1b0c'),'#361c10',1.6);
+          rect(-5,-82,10,5,'#ffca4f',1.5,'#773917',1);
+          line('#efb36d',2,-2,-74,-2,-64,-5,-56);
+          rect(-8,-50,16,29,'#ffe196',2);
+          oval(0,-35,6,7,'#b72e19');
+        });
+        rect(0,-56,98,9,'#1686b7',1.5,navy,2);
+        rect(0,-16,98,15,'#0b6596',2,navy,2);
+        for(let i=0;i<6;i++)rect(i===5?93:i*19,-49,5,37,'#1179ac',1,'#0c456e',1);
+        rect(1,-7,96,3,'#168ebb');
+        rect(9,-42,80,21,'#0d4566',3,'#78c4de',1);
+        machineText('CERVEZA',49,-32,13,'#fff3c5',flip);
+      });
+    }
+  }
+  function clark(distance,lift,load,back,shock,clock,parked=false) {
+    const lean=(back?-.035:.045)+(back?-1:1)*shock*.15;
+    const flipped=back&&!parked;
+    const yellow=parked?'#45a79e':'#ffbb14', shade=parked?'#16776e':'#e8840c';
+    const rear=parked?'#0d565e':'#ac5016';
+    // Techo, bastidor, asiento y cabina.
+    path('M75 -125 L85 -337 Q87 -354 104 -354 H279 L330 -143 Z','#bed9e3','#193448',10);
+    path('M83 -136 L92 -327 Q95 -344 110 -344 H274 L319 -145 Z',grad(160,-342,239,-138,'#d9eef7','#9bbbc8'));
+    poly('#f2fdff88',101,-336,145,-336,92,-218);
+    poly('#f2fdff55',208,-337,246,-337,131,-158,103,-158);
+    rect(160,-194,54,68,steel,7,navy,4);
+    rect(120,-183,102,20,dark,10);
+    path('M111 -183 L96 -254 Q92 -273 112 -274 Q123 -274 128 -255 L143 -185Z','#29435a',dark,4);
+    line('#668294',4,104,-255,118,-197);
+    rect(113,-185,116,14,'#2f475a',7,dark,3);
+    path('M262 -85 L289 -184 L323 -203 L352 -86Z','#345169',navy,3);
+    line(navy,10,309,-170,273,-230);line(steel,4,305,-173,270,-230);
+    line(navy,11,241,-218,301,-244);line('#537083',3,243,-220,299,-246);
+    for(let i=0;i<2;i++) {
+      line(navy,5,314+i*12,-168,310+i*10,-222);
+      oval(310+i*10,-223,6,6,i?orange:dark,navy,1);
+    }
+    if(!parked){
+      group(172,-191,0,()=>{
+        const shoulder=point(0,0,lean,-11,-96);
+        leg([12,-2],[137,87],.14,true);
+        arm(point(0,0,lean,20,-96),[139,-61],true,1,.05);
+        trunk(0,0,lean,back?-.12:.02,clock%2.53<.085,shock,back);
+        leg([-4,0],[106,106],.04,false);
+        line('#172938',10,-50,-14,18,9);rect(-11,-5,17,13,'#ccdadc',3,navy,1.5);
+        rect(-8,-3,10,7,'#ed5420',1);
+        arm(shoulder,[95,-39],false,1,-.38);
+      },.82);
+    }
+    line(navy,13,73,-143,78,-358);line('#4a6373',4,78,-145,83,-348);
+    if(!parked){
+      line(navy,9,255,-229,275,-238);
+      line('#43647b',2.7,255,-232,275,-241);
+    }
+    line(navy,12,279,-354,335,-135);line('#456174',4,284,-349,338,-146);
+    rect(62,-367,234,21,navy,6,dark,2);rect(67,-364,225,6,'#698697',3);
+    rect(266,-351,28,15,'#fff1ac',4,navy,3);
+    rect(83,-377,44,11,navy,3);rect(90,-399,31,24,'#ff7d11',6,navy,2);
+    rect(96,-395,10,16,'#ffe559',4);
+    if(!parked)fade(.13+.25*(1+sin(11*clock)),()=>oval(105,-389,25,24,'#ffab1a88'));
+    // Chasis y contrapeso trasero.
+    path('M0 -123 Q0 -167 33 -170 L122 -170 Q138 -168 146 -153 L178 -114 L258 -114 L288 -153 H355 L375 -66 L346 -29 H46 Q0 -33 0 -81Z',grad(10,-159,10,-43,yellow,shade),navy,4);
+    path('M1 -108 Q39 -99 111 -111 L168 -80 L280 -80 L366 -97 L362 -55 L329 -24 L48 -24 Q0 -32 1 -108Z',rear,navy,3);
+    path('M13 -154 L119 -154 Q136 -154 140 -143 L158 -118 L147 -119 L125 -140 L11 -140Z','#fff4aa87');
+    rect(7,-143,18,24,'#bb3826',4,dark,2);rect(10,-141,13,7,'#ffad71',2);
+    rect(42,-141,63,27,navy,6);
+    for(let j=0;j<4;j++)line('#527084',2.6,49,-136+5.5*j,96,-136+5.5*j);
+    rect(135,-74,118,44,navy,4);rect(144,-65,101,19,'#456476',3);
+    line('#b8ced8',3,148,-51,240,-51);
+    rect(153,-112,107,29,yellow,6,navy,2);
+    stripe(166,-106,83,16);
+    rect(276,-143,76,14,'#ffd982',5,navy,2);
+    warehouseWheel(73,48,distance);warehouseWheel(316,60,distance);
+    // Mástil doble, mangueras, carro y horquillas.
+    path('M341 -117 L348 -255 Q352 -318 368 -323 L386 -323 L389 -103',null,navy,7);
+    rect(351,-288,14,178,steel,3,navy,2);
+    rect(354,-344,7,75,'#c9e0e9',2,navy,1);
+    rect(369,-398,32,358,'#20394e',2,dark,3);
+    rect(377,-393,7,343,'#91aab5',2);rect(389,-391,7,345,'#435b6b');
+    rect(357,-373,56,18,navy,4);
+    oval(383,-365,11,11,steel,navy,3);oval(383,-365,5,5,pale);
+    line('#142d41',5,404,-364,404,-118-lift);
+    group(0,-lift,0,()=>{
+      rect(396,-229,19,209,steel,3,navy,3);
+      rect(405,-183,17,173,'#183449',3,dark,2);
+      stripe(397,-145,20,90);
+      for(const y of [-176,-41])oval(395,y,7,7,'#96b2c0',navy,2);
+      if(load!=='empty')group(426,0,0,()=>dockPallet(load,flipped));
+      path('M410 -24 L590 -24 L626 -17 L626 -11 L411 -11Z','#587282',navy,2);
+      line('#b9d0d9',2,427,-20,585,-20);
+    });
+  }
+
+  function obstacle(target,x,hit,clock) {
+    if(target==='truck')return; // El camión se pinta en el fondo del playón.
+    group(x,560,0,()=>{
+      if(target==='forklift'){
+        shadow(164,1,240,21,.4);
+        clark(0,43,'empty',false,0,0,true);
+      }else if(target==='pedestrian'){
+        const z=hit, h=57+19*z;
+        shadow(66,1,89,16,.35);
+        group(h,-1,.02,()=>{
+          const x=-2-15*z,y=-177, a=.03-.16*z;
+          const p=(dx,dy)=>point(x,y,a,dx,dy);
+          arm(p(17,-96),[53+15*z,-176-57*z],true);
+          leg(p(7,4),[33,-18],0,true);
+          leg(p(-9,4),[-36-10*z,-18],0,false);
+          trunk(x,y,a,.07,clock%2.55<.095,z);
+          arm(p(-11,-96),[23+43*z,-156-65*z],false);
+        },-.92,.92);
+      }else if(target==='pallet'){
+        shadow(97,0,143,15,.38);
+        dockPallet('boxes');
+      }else if(target==='rack'){
+        shadow(122,0,214,16,.4);
+        rect(0,-435,329,430,'#243e5696',3);
+        for(let i=0;i<3;i++){
+          const y=-24-143*i;
+          for(let k=0;k<3;k++){
+            const x=34+k*102;
+            rect(x,y-120,99,119,grad(x,y-120,x,y,'#edc28c','#be804e'),2,'#94592f',2);
+            rect(x+43,y-120,16,119,'#ffe2b087');
+            rect(x+13,y-97,43,26,'#fdf3d5',2);
+            for(let b=0;b<7;b++)rect(x+18+b*5,y-91,1+b%3,13,navy);
+          }
+          rect(0,y,350,21,'#da5a1e',2,navy,1.7);rect(0,y+2,350,5,'#ffab42');
+        }
+        for(const q of [0,250]){
+          rect(q,-468,30,467,'#18517c',3,dark,2);
+          rect(q+3,-466,7,459,'#4986ae');
+          for(let j=0;j<19;j++)rect(q+15,-451+j*24,6,13,dark,3);
+          rect(q,-114,38,113,'#f7ad24',4,navy,2);
+          for(const y of [-97,-63,-29])poly(navy,q,y,q+38,y-13,q+38,y+4,q,y+17);
+        }
+      }else if(target==='wall'){
+        shadow(135,0,196,17,.4);
+        rect(0,-560,380,560,'#b2bdc1',0,steel,3);
+        for(let j=0;j<11;j++){
+          const y=-j*55;
+          line('#dce3e6',4,0,y,380,y);
+          for(let i=0;i<3;i++)line('#dce3e6',3,48+j%2*75+i*150,y,48+j%2*75+i*150,y-55);
+        }
+        rect(0,-560,14,560,'#617787');rect(0,-68,360,68,'#475d70');
+        rect(0,-80,360,12,'#ffbc38');
+      }else if(target==='post'){
+        shadow(47,0,98,15,.4);
+        rect(0,-565,91,564,'#3e586d',0,navy,3);
+        rect(9,-561,51,558,'#708da1');rect(11,-561,5,558,'#b7cdd6');
+        rect(0,-200,91,201,grad(0,0,91,0,'#ffcf45','#f4930e'),4,dark,3);
+        for(let i=0;i<3;i++){const y=-33-i*58;poly(dark,1,y,90,y-36,90,y-9,1,y+27)}
+        rect(0,-14,100,16,'#3c5564',3,navy,2);
+      }else{
+        // Elemento de referencia, sin atribuir un objeto al informe.
+        shadow(86,0,125,17,.36);
+        rect(0,-171,168,172,grad(0,-171,0,-8,'#f3f6ed','#9fb1bd'),9,navy,3);
+        rect(11,-157,146,140,'#698196',5);
+        rect(16,-152,136,130,'#dfe5e4',4);
+        rect(0,-121,168,60,navy,1);
+        for(let j=0;j<4;j++){
+          const x=2+40*j;poly('#ffb522',x,-65,x+17,-117,x+38,-117,x+21,-65);
+        }
+        line('#ffffff',6,83,-176,83,-277);
+        oval(83,-176,7,7,navy,'white',3);
+        rect(-53,-327,242,53,'#10243bf5',12,'#ffffffba',2);
+        machineText('Obstáculo ilustrativo',68,-301,21,'white');
+      }
+    });
+  }
+  function forkliftCrash(props,v,u,time) {
+    const target=props.forkTarget||'generic', back=props.reverse, load=props.forkLoad;
+    const x=target==='forklift'?830:target==='truck'?889:target==='rack'?974:1009;
+    const impact=.36, a=norm(u,0,impact), t=norm(u,impact,.96);
+    const lift=load==='empty'?44:44*ease(v,.02,.34);
+    // Aceleración al comenzar la marcha, avance hasta el contacto y frenado.
+    const start=target==='forklift'?37:63;
+    const length=x-626-start, r=norm(v,.36,1);
+    const dist=length*(.65*r*r*(1.8-.8*r)+.35*a);
+    const recoil=(1-Math.exp(-42*t))*8+Math.exp(-8*t)*sin(22*t)*5;
+    const jolt=sin(P*norm(t,0,.44))-.3*sin(P*norm(t,.44,.86));
+    const moving=start+dist-recoil;
+    if(props.wet)wetGround(0);
+    obstacle(target,x,ease(t,0,.4),time);
+    shadow(moving+(back?417:193),561,249,23,.49);
+    if(load!=='empty')shadow(moving+(back?100:524),562,139,13,.33-.003*lift);
+    group(moving+(back?626:0),560,0,()=>{
+      clark((back?-1:1)*(dist-recoil),lift,load,back,jolt,time);
+    },back?-1:1,1);
+    if(u<impact)return;
+    const y=back?449:load==='empty'?499:target==='truck'?461:target==='post'?425:435;
+    const pulse=1+.08*cos(time*5);
+    const round=norm(t,0,.65);
+    fade(1-round,()=>{
+      oval(x,y,44+53*round,44+53*round,'#ff8c0033','white',6);
+      rays(x,y,.12+.86*round,'#fa5627');
+    });
+    fade(min(1,.84+t),()=>{
+      oval(x,y,32*pulse,32*pulse,'#f44d202e','#fff',8);
+      oval(x,y,32*pulse,32*pulse,null,'#fa4927',4);
+      oval(x,y,11,11,'#fb4b25','#fff',4);
+    });
+  }
   window.drawActors=function(ctx,{kind='other',stage='before',t=0,seconds=0,props={}}={}){
     c=ctx;c.save();c.lineCap='round';c.lineJoin='round';
     const before=stage==='before',after=stage==='after',v=before?clamp(t):1,u=before?0:after?1:clamp(t);
     const time=before?4*v:4+u*3+(after?t*4:0);
+    if(kind==='vehicle'&&props.forklift){
+      forkliftCrash(props,v,u,time);
+      c.restore();return;
+    }
     const height=kind==='height',vehicle=kind==='vehicle',trip=kind==='trip',
       slip=kind==='slip',level=kind==='fall',impact=kind==='impact',strain=kind==='strain',
       desk=['pinch','burn','cut','electric','exposure'].includes(kind);

@@ -231,7 +231,13 @@ window.makeMovie = function(model) {
       c.save();
       let z=scene.id==='before'?1+.031*t:scene.id==='event'?1.031+.038*t:1.069-.035*t;
       if(thumb)z=scene.id==='before'?1.06:scene.id==='after'?1.36:1.19;
-      c.translate(595*(1-z),(thumb?416:478)*(1-z));c.scale(z,z);
+      if(model.kind==='vehicle'&&model.props.forklift){
+        const u=clamp((t-.32)/.65),v=u*u*(3-2*u);
+        const close=scene.id==='before'?0:scene.id==='after'?1-.52*t:v;
+        z=1+close*.17;
+        c.translate(868*(1-z),375*(1-z));
+      }else c.translate(595*(1-z),(thumb?416:478)*(1-z));
+      c.scale(z,z);
       c.drawImage(world,0,0);
       const motion=scene.id==='event'&&d>6 ? Math.min(1,local/6):t;
       drawActors(c,{kind:model.kind,stage:scene.id,t:motion,seconds:local,props:model.props});

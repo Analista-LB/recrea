@@ -4,6 +4,8 @@
 
 Creá un video ilustrativo sobre un incidente laboral. Recrea combina animaciones, subtítulos, una voz en español y medidas preventivas que podés revisar y editar. Para empezar, reproducí el ejemplo ficticio del depósito o elegí **Nuevo**.
 
+También podés [abrir el ejemplo de choque de autoelevador](https://analista-lb.github.io/recrea/?ejemplo=autoelevador). Recrea reconoce Clark, Clarke y montacargas. En **Ajustar escena** elegí el sentido de marcha, la carga y contra qué chocó. Si no se especifica el objeto, se muestra un obstáculo ilustrativo.
+
 ## Cómo generar un video
 
 1. Escribí la tarea, lo que ocurrió y las consecuencias. Omití nombres y datos sensibles.
@@ -11,7 +13,7 @@ Creá un video ilustrativo sobre un incidente laboral. Recrea combina animacione
 3. Elegí **Generar video** para ver y escuchar la recreación. En **Narración** podés cambiar el ritmo y el volumen o usar grabaciones propias.
 4. Usá **Exportar video** para descargar el resultado en HD. Si querés volver a editarlo, descargá también el archivo con **Guardar proyecto** y cargalo más adelante con **Abrir**.
 
-Recrea selecciona una de 13 ilustraciones animadas a partir del relato. Las sugerencias se basan en reglas y guías de referencia que se pueden consultar en **Acciones → Ver fuentes**. Validá las medidas con Seguridad e Higiene antes de difundir el video. Revisá la fidelidad de la escena y preservá la privacidad de las personas involucradas.
+Recrea selecciona una de 14 ilustraciones animadas a partir del relato. Las sugerencias se basan en reglas y guías de referencia que se pueden consultar en **Acciones → Ver fuentes**. Validá las medidas con Seguridad e Higiene antes de difundir el video. Revisá la fidelidad de la escena y preservá la privacidad de las personas involucradas.
 
 ## Navegador y privacidad
 
